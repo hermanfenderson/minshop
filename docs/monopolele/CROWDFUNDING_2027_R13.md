@@ -1,0 +1,202 @@
+# Crowdfunding mode (R13) — Monopolele campaign 2027
+
+Start here. Written on 2026-12-08 by Claude (Mauro's coordinator) from decisions
+Mauro took on 2026-12-07/08. The Italian strategy and the discussion notes live
+on Drive: `Monopolele 2027/comunicazione/Strategia del crowdfunding – sintesi`
+and `Monopolele 2027/sito/prompt-claude-code-crowdfunding-r13-20261208-bozza.md`.
+The repository is the source of truth once this is folded into
+`docs/ROADMAP_BENEFIT_MODE.md`.
+
+## Why now
+
+R13 is the **top priority**: the 2027 fundraising campaign opens **before
+Christmas** and cannot open without it. Target: campaign live on the test shop
+by 2026-12-16/17, in production 2026-12-18/19 (Mauro's go on every deploy). If
+that slips, the campaign opens on 2026-12-27 complete rather than half-done.
+
+## How to start
+
+1. `git checkout main && git pull`, then branch `feat/crowdfunding` from `main`
+   (`feat/benefit-mode` is already merged; the checkout currently sits on
+   `cartoleriartistica`, leave it alone).
+2. `nvm use 22`, `npm run verify` green before touching anything.
+3. **First commit: documentation.** Rewrite R13 in `docs/ROADMAP_BENEFIT_MODE.md`
+   with the decisions below. The 2026-10-30 line "every product counts towards
+   the total" is **superseded**: only campaign levels count (plus the excess
+   rule). Close the open questions this answers (selection by category; full
+   vs excess; published data), keep the rest under "Still open" as questions
+   for Mauro. Put R13 first in `docs/ROADMAP.md`. Push and show Mauro the diff
+   before writing code.
+
+## The model
+
+The shop at `/support/` stays what it is: **year-round support**, i.e. the free
+donation («Gratitude» / «Freewill donation»), perks with a minimum donation,
+and the 5×1000 note. On top of it, clearly separated, sits the **campaign**,
+which asks for **donations at levels only**, rewarded with the donor pin and
+the other thanks. Public message: *you can support the festival all year with
+a spontaneous donation or the merchandise; RIGHT NOW we ask you to help cover
+the costs directly with one of the campaign levels.*
+
+### 1. A campaign is configuration (Admin → Campaign)
+
+- One active campaign: name per locale, slug, **start and end dates** (outside
+  them nothing campaign-related is shown and the invites are off), optional
+  **public goal** that can stay hidden, **milestones** (amount, text per
+  locale, reached flag computed), intro text per locale, a cookieless YouTube
+  URL, and the **product category whose products are the levels** (private and company levels alike).
+- The internal funding need is never written in code or public config.
+- Donations received outside the shop (bank transfer, SumUp, cash at the
+  festival) go through the existing **Record a payment** (manual orders,
+  receipt prefix M) against a level product, so they count like any other.
+
+### 2. Levels are products
+
+- Category «Campaign 2027» / «Campagna 2027» with **three level products**;
+  names provisional until Mauro approves the texts: **Friend / Amico, 30 €**,
+  **Supporter / Sostenitore, 100 €**, **Patron / Mecenate, 250 €**. The amount
+  is a minimum donation as for every benefit product; paying more keeps the
+  level reached. **Private donors have these three levels only** (Mauro,
+  2026-12-08: no 500 € level, no dinner for private donors).
+- Behave like Gratitude: no stock, no shipping, never sent to Printful,
+  quantity 1, one level per order (the amount decides the level), same
+  donation receipt and texts.
+- **Every level issues its own voucher** (Mauro, 2026-12-08): the voucher
+  names the level and **lists what that level is entitled to** (e.g. the donor
+  pin for all, the artist photo from Supporter, the stage moment for Patron,
+  the dinner for companies). The list is configured per level product, text
+  per locale, so it changes without code. Code in the email, on the order page
+  and on the voucher itself, redeemable at the festival; admin marks each
+  entitlement collected, with the date. Vouchers exist for levels only. A
+  higher level lists its own entitlements in full, not "everything below
+  plus".
+- Checkout extras for a level: display name for the wall (or anonymous; already
+  there), **"on behalf of"** for gifts (open question 1), and for Patron a
+  **consent to be filmed on stage and published on social media** (checkbox,
+  configurable text per locale, exported in the CSV).
+
+### 3. The counter
+
+- **Total raised = settled donations on the campaign category**, net of
+  refunds, plus manual payments. No shipping, no other products, no Gratitude.
+- **Excess rule (Mauro, 2026-12-08):** in an order without a level, the
+  donation **above the perks' minimums**, or the whole Gratitude amount, counts
+  as the level whose threshold it reaches: wall placement in that tier and,
+  unless Mauro says otherwise, voucher and counter. Example: a 25 € t-shirt
+  paid 55 € → 30 € above → Friend. Computed per order over the non-campaign
+  lines.
+- Shown: total, number of donors (orders that reached a level), goal and
+  percentage when public, days to closing, milestones with status.
+
+### 4. The donor wall
+
+- Opt-in at checkout only; chosen name or first+last name; "anonymous" on
+  request. **No amounts**, only the tier (open question 4).
+- **Two separate groups**: **Donors** (private) in the three tiers, top tier
+  first, chronological inside; **Company donors**, with the company name **and
+  logo** (uploaded at checkout; shown here and nowhere else, all logos the same
+  size, in order of arrival, under a heading that says they donated).
+- **Sponsors are not on the wall** and are not part of this work (Mauro,
+  2026-12-08).
+- Company levels are **separate products** (Mauro, 2026-12-08): three company
+  level products at 250 / 500 / 1,000 €, in the campaign category, with the
+  company data required at checkout. They count towards the total like the
+  private levels.
+- Published while the campaign is live and archived; admin can remove a name.
+
+### 5. The "on top" invite (Mauro, 2026-12-08)
+
+While the campaign is open, anyone donating through Gratitude or taking a perk
+is **always invited to add a level donation**, in three places:
+
+1. **Cart**, above the total: "Join the 2027 campaign?" with the three levels
+   as buttons that add the level product; if the excess already reaches a
+   tier, the box says instead "Your donation already makes you a Friend: your
+   pin is waiting".
+2. **Thank-you page** after payment, when the order has no level and reached
+   none: same invite, with a direct link that opens a level checkout with the
+   donor's data prefilled.
+3. **Confirmation email**: a paragraph with the same invite and link.
+
+Never shown when the order contains or reached a level, nor outside the dates.
+Texts per locale from the admin, placeholders to start.
+
+### 6. Where it shows
+
+- **In the shop**: a section of its own at `/support/<slug>/` and
+  `/it/support/<slug>/` (slug from Mauro, e.g. `campaign-2027`), theme
+  `monopolele`: why (text + video), counter, the three levels with buttons,
+  milestones, wall, a company box linking to the sponsor page, where the money
+  goes (free text), and at the bottom the pointer to `/support/` for
+  year-round support. The `/support/` catalog hides the level products among
+  the perks and shows a strip with the small counter and the campaign link
+  while open.
+- **For the Astro site** (`~/monopolele-web`): a public, briefly cached JSON
+  at `/support/api/campaign.json` with total, donors, goal and percentage when
+  public, days left, milestones, open/closed, and the wall. The home shows the
+  "Join the 2027 campaign" block only when open; that part is done in
+  `monopolele-web`, not here.
+- Catalog API, structured data and `llms.txt` describe levels as campaign
+  donations with a voucher, not perks to ship.
+
+### 7. Admin
+
+- Admin → Campaign: configuration above, preview of counter and wall, list of
+  campaign donations with level, wall name, voucher and collection status,
+  CSV export (artist photo list from Supporter, on-stage Patrons with video
+  consent, company dinner guests).
+- Each entitlement on a voucher is marked collected by hand, with the date.
+
+### 8. Voucher desk with a PIN (Mauro, 2026-12-08)
+
+At the festival the pins are handed out by volunteers, not by whoever holds
+the admin password. Same pattern as the workshop steward and street admin PINs
+of `monopolele-web` (`migrazione-zite/SCHEMA-PROPOSTA.md`, 2026-11-19):
+
+- A page of its own, e.g. `/support/admin/vouchers/` (or a short path such as
+  `/support/desk/`), reached with a **numeric PIN** instead of the admin
+  password. The PIN is set and changed in Admin → Campaign; **only its hash**
+  is stored (settings table, like `admin_password_hash`).
+- The PIN grants **this page only**: find a voucher by code (typed or scanned
+  from a QR on the voucher) or by donor name/email, see the level and its
+  entitlements, mark each one **delivered** (date and who: "desk" vs admin),
+  undo a mistaken mark. Nothing else of the admin is reachable with it: no
+  orders, no settings, no donor data beyond name and level.
+- **The server checks the PIN session on every call**, not only at the PIN
+  screen (the Zite flaw). Signed, short-lived session cookie (a festival day),
+  invalidated when the PIN changes. **Attempt limit per IP** on the PIN login.
+- Phone-first layout: big search field, big buttons, works on the festival
+  Wi-Fi or mobile data; no client JS required to mark a voucher.
+- The full admin keeps the same view with all the data, plus the CSV.
+
+## Unchanged
+
+Benefit Mode, receipts, refunds, donor data, "donation" wording, Stripe only,
+10,000 € cap per contribution, no sponsorships through the shop, no upstream.
+Level products follow Gratitude's rules. No public goal and no production
+payments before Mauro's go.
+
+## Open questions for Mauro (none blocks the start)
+
+1. **Gift**: an "on behalf of" field so wall name and voucher go to someone
+   else. Proposal: yes, it is the Christmas angle.
+2. ~~Company donors: same products or separate?~~ **Decided: separate
+   products** (Mauro, 2026-12-08). Still open: their names.
+3. **Voucher and counter** for orders reaching a tier through the excess rule.
+   Proposal: yes to both.
+4. **Amounts on the wall**: proposal no, tiers only.
+5. Campaign name and slug, level and page texts per locale: from Mauro;
+   placeholders until then.
+6. **What each level is entitled to**: the list for each of the six levels
+   (three private, three company), per locale. Placeholders until then.
+7. **Voucher format**: on the order page and in the email only, or also a
+   printable PDF like the receipt? Proposal: also PDF, same layout as receipts.
+
+## Suggested order
+
+1. Roadmap commit. 2. Level products, voucher, excess rule. 3. Counter and
+JSON. 4. Campaign section in the shop. 5. Wall. 6. On-top invites (cart,
+thank-you, email). 7. Admin → Campaign and CSV. 7b. Voucher desk with PIN. 8. Test shop with test
+payments: plain level, perk + level, perk with excess, Gratitude with excess,
+partial and full refund, closed campaign. Production only with Mauro's go, no
+link from the home until he asks.

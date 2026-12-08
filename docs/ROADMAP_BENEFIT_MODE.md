@@ -261,47 +261,113 @@ Legal classification, kept configurable for other stores:
 
 ### R13. Crowdfunding mode
 
-Requested by the store owner on 2026-10-25. The two requirements below are
-decided; everything under "Design proposals" is to confirm at resumption.
+**Top priority (2026-12-08).** Requested by the store owner on 2026-10-25;
+redesigned on 2026-12-07/08 for the Monopolele 2027 campaign, which opens
+before Christmas: live on the test shop by 2026-12-16/17, in production
+2026-12-18/19 with the owner's go on every deploy (fallback: complete on
+2026-12-27). Working brief with the Monopolele specifics:
+[monopolele/CROWDFUNDING_2027_R13.md](monopolele/CROWDFUNDING_2027_R13.md).
 
-Requirements:
+Everything below is generic Minshop (R9): campaign, levels, entitlements and
+texts are configuration; Monopolele's names and amounts are data.
 
-- A store can publicly show the **total raised** by some or all
-  contributions, selected by product type (for example: one category of perks,
-  Gratitude only, or every contribution).
-- A store can publicly show the **list of supporters**.
+**Model.** The store keeps its year-round support (Gratitude, perks with a
+minimum donation). A campaign sits on top, clearly separated, and asks for
+**donations at levels only**. Supersedes the 2026-10-30 decision "every
+product counts towards the total": only campaign levels count, plus the excess
+rule below.
 
-Design proposals (to confirm):
+**1. A campaign is configuration** (Admin → Campaign). One active campaign:
+name per locale, slug, **start and end dates** (outside them nothing of the
+campaign is shown and the invites are off), optional **public goal** that can
+stay hidden, **milestones** (amount, text per locale, reached flag computed),
+intro text per locale, an optional cookieless video URL, and the **product
+category whose products are the levels**. An internal funding need is never
+written in code or public config. Donations received outside the shop go
+through Admin → Orders → Record a payment (manual, receipt prefix M) against a
+level product and count like any other.
 
-- A campaign is configuration, not code: a slug, a title per locale, a product
-  selection (by category through `product_categories`, or an explicit list),
-  optional start and end dates, and an optional goal that can stay hidden
-  until the owner decides to publish it.
-- The total counts settled contributions only, net of refunds, line by line:
-  in a mixed cart only the selected lines count. Shipping charges never count.
-- Contributions received outside Minshop are recorded as orders (Admin →
-  Orders → Record a payment, 2026-10-30): payment_method 'manual', the donor,
-  and a receipt in a series of their own (prefix M). They count like any other
-  contribution, and the total and list can tell them apart.
+**2. Levels are products** in the campaign category. Two kinds:
+**individual levels** and **company levels**, separate products (owner,
+2026-12-08); a company level requires the company data at checkout. The price
+is a minimum donation as for every benefit product; paying more keeps the
+level. Levels behave like Gratitude: no stock, no shipping, never sent to a
+fulfilment connector, quantity 1, one level per order. Same donation receipt.
+Monopolele: Friend 30 €, Supporter 100 €, Patron 250 € for individuals (no
+higher individual level); companies 250 / 500 / 1,000 €.
 
-Decided by the owner on 2026-10-30:
+**3. Each level issues its own voucher** (owner, 2026-12-08). The voucher
+names the level and **lists what that level is entitled to**, configured per
+level product with text per locale (each level lists its entitlements in
+full). Code in the email, on the order page and on the voucher, redeemable in
+person; each entitlement is marked **delivered** separately, with date and by
+whom. Vouchers exist for levels only. A level may also ask for extra consents
+at checkout (configurable text per locale, exported in the CSV), e.g. consent
+to be filmed and published.
 
-- Every product counts towards the total.
-- Each contribution has a listing setting with three values, which an admin can
-  force: listed normally, listed separately (its own list and subtotal, for
-  example the contributions recorded by hand), or not listed — and then not
-  counted in the total shown either.
-- The supporter list is opt-in at checkout. The supporter chooses whether to
-  appear, under which display name (their first and last name when they type
-  none: asking to be listed means being listed by name, Mauro 2026-10-28), and
-  whether the amount is shown. Default: not listed; a supporter who does not
-  ask does not appear at all. Privacy wording is reviewed before production.
-- Shown in the shop through the presentation models (translatable labels),
-  and exposed as a small public, cacheable JSON endpoint under the mount (for
-  example `/support/api/campaigns/<slug>`), so a host site that Minshop does not
-  serve can render the progress bar and the list.
-- No store-specific logic in the core (R9). Possibly usable in standard mode
-  too; see open questions.
+**4. Total raised** = settled donations on the campaign category, net of
+refunds, plus manual payments. Never shipping, other products or Gratitude,
+except through the **excess rule** (owner, 2026-12-08): in an order without a
+level, the donation **above the perks' minimums**, or the whole Gratitude
+amount, counts as the level whose threshold it reaches (computed per order
+over the non-campaign lines). Example: a 25 € perk paid 55 € → 30 € above →
+the 30 € level. Shown: total, number of donors (orders that reached a level),
+goal and percentage when public, days to closing, milestones with status.
+
+**5. Donor wall.** Opt-in at checkout only (as already built: chosen name, or
+first and last name, or anonymous). **No amounts, only the level.** Two
+groups: **individual donors** by level, top level first, chronological inside;
+**company donors**, with company name **and logo** (uploaded at checkout,
+shown on the wall only, all logos the same size, in order of arrival).
+**Sponsors are not on the wall** and are outside this feature. Published while
+the campaign is live and archived afterwards; an admin can remove a name.
+
+**6. "On top" invite.** While the campaign is open, an order with Gratitude or
+perks and no level (reached or bought) is invited to add a level in three
+places: the **cart** (above the total, the levels as buttons; if the excess
+already reaches a level it says so instead), the **thank-you page** (with a
+link that opens a level checkout with the donor's data prefilled), and the
+**confirmation email**. Never when the order contains or reached a level, nor
+outside the dates. Texts per locale from the admin.
+
+**7. Where it shows.** A campaign section in the shop at `<mount>/<slug>/`
+(and per locale): text and video, counter, levels with buttons, milestones,
+wall, a company box linking to the store's sponsor page, where the money goes,
+and a pointer back to year-round support. The catalog hides the level products
+among the perks and shows a strip with the small counter and the campaign link
+while open. A public, briefly cached JSON at `<mount>/api/campaign.json`
+(total, donors, goal and percentage when public, days left, milestones,
+open/closed, wall) for a host site Minshop does not serve. Catalog API,
+structured data and `llms.txt` describe levels as campaign donations with a
+voucher, not goods to ship.
+
+**8. Admin.** Admin → Campaign: configuration, preview of counter and wall,
+the list of campaign donations with level, wall name, voucher and delivery
+status, CSV export.
+
+**9. Voucher desk with a PIN** (owner, 2026-12-08). Vouchers are handed out by
+volunteers who do not hold the admin password. A page of its own (e.g.
+`<mount>/admin/vouchers/`) reached with a **numeric PIN**, set and changed in
+Admin → Campaign, stored **as a hash only**. The PIN grants this page only:
+find a voucher by code (typed, or a QR on the voucher) or by donor name/email,
+see level and entitlements, mark each delivered, undo a mistake. No orders, no
+settings, no donor data beyond name and level. **The server checks the PIN
+session on every request**, not only at the PIN screen; the session is signed,
+lasts one day and dies when the PIN changes; attempts are limited per IP.
+Phone-first, works without client JS. This is an authenticated path, not an
+open one (invariant 5): the admin gate stays fail-closed and the desk is a
+second, narrower credential. Same pattern as the workshop/street PINs of the
+Monopolele site.
+
+**Unchanged:** Benefit Mode, receipts, refunds, donor data, "donation"
+wording, Stripe only, the 10,000 € cap, no sponsorships through the shop.
+
+**Suggested order:** 1. this roadmap; 2. level products, vouchers, excess
+rule; 3. counter and JSON; 4. campaign section; 5. wall; 6. on-top invites;
+7. Admin → Campaign and CSV; 8. voucher desk with PIN; 9. test shop with test
+payments (plain level, perk + level, perk with excess, Gratitude with excess,
+partial and full refund, closed campaign). Production only with the owner's
+go, and no link from the host site's home until asked.
 
 ### R14. Donor data
 
@@ -568,14 +634,26 @@ All Benefit Mode questions except crowdfunding were answered by the owner on
 - **Privacy**: a short notice at checkout, linking to the shop's privacy page,
   written by the owner, covering the donor data and the public list.
 
-### Still open (crowdfunding, not needed for the first release)
+### Still open (crowdfunding, R13 — questions for the owner, none blocks the start)
 
-- Crowdfunding (R13): every product counts (owner, 2026-10-30). Can one
-  contribution count in several campaigns?
-- Crowdfunding (R13): does the total include the full contribution or only
-  what exceeds the perk's cost? Is it available in standard mode?
-- Crowdfunding (R13): which supporter data may be published, and for how long
-  after the campaign ends?
+Answered on 2026-12-08: selection by category (the campaign category); full
+level amount counts, and outside levels only the excess; levels only on the
+wall, no amounts; company levels are separate products; sponsors are not on
+the wall; one voucher per level listing its entitlements; a PIN desk for
+vouchers.
+
+1. **Gift**: an "on behalf of" field so the wall name and the voucher go to
+   someone else. Proposal: yes.
+2. **Excess rule**: does a level reached through the excess also get the
+   voucher and count in the donors? Proposal: yes to both.
+3. **Entitlements**: the list for each level, individual and company, per
+   locale. Placeholders until then.
+4. **Voucher format**: also a printable PDF like the receipt? Proposal: yes.
+5. **Names and texts**: campaign name and slug, company level names, page
+   texts per locale. Placeholders until then.
+6. How long the wall stays published after the campaign ends.
+7. Can one contribution count in several campaigns? (Not needed: one active
+   campaign.) Is the feature available in standard mode? (Not needed now.)
 
 ## Resumption protocol
 
