@@ -11,6 +11,7 @@ import { resolveRequiredOrderEmail } from '../../email/orderPolicy';
 import { deliverOrderNotifications } from '../../email/outbox';
 import { dispatchFulfillment } from '../../fulfillment';
 import { dispatchReceipts } from '../../receipts';
+import { dispatchVoucher } from '../../campaign/db';
 import type { StoreSettings } from '../../settings/db';
 import { purgeStockProductCache } from '../../cache/purge';
 import { enI18n, type I18n } from '../../../i18n/translator.ts';
@@ -100,6 +101,8 @@ export async function settleLightningOnLoad(
   // it doesn't dispatch the outbox rows nothing else reliably will (the sweep
   // needs a later sale). Backgrounded when the page has an execution context.
   const deliver = async () => {
+    // R13: the voucher first, so the confirmation email can carry its code.
+    await dispatchVoucher(env.DB, settledOrderId!);
     await deliverOrderNotifications(env.DB, settledOrderId!, origin, settings);
     await dispatchFulfillment(env.DB, settledOrderId!);
     await dispatchReceipts(env.DB, settledOrderId!);

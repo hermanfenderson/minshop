@@ -21,6 +21,7 @@ import { markPendingSettled } from '../payments/lightning/pending';
 import { purgeStockProductCache } from '../cache/purge';
 import { dispatchFulfillment } from '../fulfillment';
 import { dispatchReceipts } from '../receipts';
+import { dispatchVoucher } from '../campaign/db';
 
 /**
  * Persist a verified paid-webhook order (idempotent on the provider session id)
@@ -102,6 +103,8 @@ export async function recordPaidWebhookOrder(
       await sendRefundNotice(outcome.orderId, outcome.deltaCents, origin);
       // Benefit Mode: a refund note and, for a partial refund, a new receipt.
       await dispatchReceipts(env.DB, outcome.orderId);
+      // R13: a refund can leave the order below its campaign level.
+      await dispatchVoucher(env.DB, outcome.orderId);
     }
     return;
   }
@@ -122,6 +125,8 @@ export async function recordPaidWebhookOrder(
       const settled = await getOrderByProviderSessionId(env.DB, paidOrder.providerSessionId);
       if (settled) {
         await markPending();
+        // R13: the voucher first, so the confirmation email can carry its code.
+        await dispatchVoucher(env.DB, settled.id);
         await deliverOrderNotifications(env.DB, settled.id, origin, settings);
         await dispatchFulfillment(env.DB, settled.id);
         await dispatchReceipts(env.DB, settled.id);
@@ -155,6 +160,8 @@ export async function recordPaidWebhookOrder(
       // The redelivery IS the safety net: if the first delivery recorded the
       // order but died before its emails went out, this retry finishes them.
       // (Previously this path returned with the emails unsent, forever.)
+      // R13: the voucher first, so the confirmation email can carry its code.
+      await dispatchVoucher(env.DB, existing.id);
       await deliverOrderNotifications(env.DB, existing.id, origin, settings);
       await dispatchFulfillment(env.DB, existing.id);
       await dispatchReceipts(env.DB, existing.id);
@@ -175,6 +182,8 @@ export async function recordPaidWebhookOrder(
   // The fulfiller's hand-off rides the same way: idempotent, never throws, and
   // anything it leaves pending is pushed again by a redelivery or the cron.
   const deliver = async () => {
+    // R13: the voucher first, so the confirmation email can carry its code.
+    await dispatchVoucher(env.DB, orderId);
     await deliverOrderNotifications(env.DB, orderId, origin, settings);
     await dispatchFulfillment(env.DB, orderId);
     await dispatchReceipts(env.DB, orderId);

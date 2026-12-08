@@ -1,0 +1,140 @@
+/**
+ * Crowdfunding (R13): which level an order reaches, and what it gives the
+ * campaign. Pure, so settlement, the cart's invite and the tests read the rule
+ * the same way. Money is integer minor units throughout.
+ *
+ * - An order with a level product reaches that level ('level'), and gives the
+ *   campaign what was paid for the level lines.
+ * - An order without one may still reach a level through the excess rule
+ *   (owner, 2026-12-08): what was given above the perks' minimums, plus the
+ *   whole free donation, counts as the highest level whose threshold it meets.
+ *   A 25 € perk paid 55 € gives 30 € → the 30 € level.
+ */
+
+export type Audience = 'individual' | 'company';
+
+export interface CampaignLevel {
+  productId: number;
+  audience: Audience;
+  /** The level's threshold: the product's minimum donation. */
+  thresholdCents: number;
+}
+
+export interface QualifyingLine {
+  productId: number | null;
+  /** What the donor paid per unit. */
+  priceCents: number;
+  /** The minimum per unit in Benefit Mode; null for a standard line. */
+  minPriceCents: number | null;
+  quantity: number;
+}
+
+export interface Qualification {
+  source: 'level' | 'excess';
+  level: CampaignLevel;
+  /** What the order gives the campaign, before refunds. */
+  qualifyingCents: number;
+}
+
+export interface QualifyOptions {
+  levels: readonly CampaignLevel[];
+  /** The shop's free donation product (Gratitude), which counts in full. */
+  freeDonationProductId: number | null;
+  /** Who is donating: a company reaches the company levels through the excess. */
+  audience: Audience;
+  /** Whether the excess rule applies to this campaign. */
+  excessCounts: boolean;
+}
+
+/** The highest level of `audience` whose threshold `cents` reaches, or null. */
+export function levelFor(levels: readonly CampaignLevel[], audience: Audience, cents: number): CampaignLevel | null {
+  let best: CampaignLevel | null = null;
+  for (const level of levels) {
+    if (level.audience !== audience || level.thresholdCents > cents) continue;
+    if (!best || level.thresholdCents > best.thresholdCents) best = level;
+  }
+  return best;
+}
+
+/** What an order's non-level lines give above their minimums (the excess). */
+export function excessCents(lines: readonly QualifyingLine[], freeDonationProductId: number | null): number {
+  let total = 0;
+  for (const line of lines) {
+    const qty = Math.max(0, line.quantity);
+    if (freeDonationProductId !== null && line.productId === freeDonationProductId) {
+      total += line.priceCents * qty;
+    } else if (line.minPriceCents !== null) {
+      total += Math.max(0, line.priceCents - line.minPriceCents) * qty;
+    }
+  }
+  return total;
+}
+
+export function qualify(lines: readonly QualifyingLine[], opts: QualifyOptions): Qualification | null {
+  const byProduct = new Map(opts.levels.map((l) => [l.productId, l]));
+  const levelLines = lines.filter((l) => l.productId !== null && byProduct.has(l.productId));
+  if (levelLines.length > 0) {
+    // One level per order is the cart's rule; should two ever arrive, the
+    // highest threshold names the level and every level line still counts.
+    const level = levelLines
+      .map((l) => byProduct.get(l.productId as number) as CampaignLevel)
+      .reduce((a, b) => (b.thresholdCents > a.thresholdCents ? b : a));
+    const qualifyingCents = levelLines.reduce((sum, l) => sum + l.priceCents * Math.max(0, l.quantity), 0);
+    return { source: 'level', level, qualifyingCents };
+  }
+  if (!opts.excessCounts) return null;
+  const excess = excessCents(lines, opts.freeDonationProductId);
+  const level = levelFor(opts.levels, opts.audience, excess);
+  return level ? { source: 'excess', level, qualifyingCents: excess } : null;
+}
+
+/**
+ * What a qualification still gives after refunds. A refund is spread over the
+ * order in proportion (shipping included in the order total), so a partial
+ * refund of a mixed order takes its share from the campaign's part too.
+ */
+export function netQualifyingCents(qualifyingCents: number, orderTotalCents: number, refundedCents: number): number {
+  if (orderTotalCents <= 0) return 0;
+  const kept = Math.max(0, orderTotalCents - Math.max(0, refundedCents));
+  return Math.floor((qualifyingCents * kept) / orderTotalCents);
+}
+
+/**
+ * Whether a voucher survives the order's refunds: what remains still reaches
+ * some level of its audience. (The voucher keeps the level it was issued with;
+ * a partial refund does not rename what the donor holds.)
+ */
+export function voucherStillValid(
+  levels: readonly CampaignLevel[],
+  audience: Audience,
+  netCents: number,
+): boolean {
+  return levelFor(levels, audience, netCents) !== null;
+}
+
+// Voucher codes are read aloud and typed on a phone at the festival: no 0/O,
+// 1/I/L, 5/S, 2/Z, 8/B. Eight characters in two groups (XXXX-XXXX) give about
+// 10^11 codes; uniqueness is the table's, a collision is simply retried.
+export const VOUCHER_ALPHABET = '34679ACDEFGHJKMNPQRTUVWXY';
+
+export function generateVoucherCode(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))): string {
+  const chars: string[] = [];
+  // Rejection sampling keeps every character equally likely.
+  const limit = 256 - (256 % VOUCHER_ALPHABET.length);
+  while (chars.length < 8) {
+    for (const byte of random(16)) {
+      if (byte >= limit) continue;
+      chars.push(VOUCHER_ALPHABET[byte % VOUCHER_ALPHABET.length]);
+      if (chars.length === 8) break;
+    }
+  }
+  return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
+}
+
+/** A code as typed (any case, spaces, a missing or extra dash) → canonical, or null. */
+export function normalizeVoucherCode(input: string): string | null {
+  const raw = input.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  if (raw.length !== 8) return null;
+  for (const ch of raw) if (!VOUCHER_ALPHABET.includes(ch)) return null;
+  return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+}

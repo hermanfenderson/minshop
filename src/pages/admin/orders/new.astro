@@ -6,6 +6,7 @@ import { toMinorUnits, minorUnitsPerMajor } from '../../../money';
 import { resolveRequiredOrderEmail } from '../../../features/email/orderPolicy';
 import { deliverOrderNotifications } from '../../../features/email/outbox';
 import { dispatchReceipts } from '../../../features/receipts';
+import { dispatchVoucher } from '../../../features/campaign/db';
 import { localDay } from '../../../features/receipts/day';
 import { languageSettings, LOCALE_REGISTRY } from '../../../features/i18n/settings';
 import {
@@ -105,6 +106,8 @@ if (Astro.request.method === 'POST') {
       notifyCustomer: form.get('notify') === 'on',
     });
     // The confirmation email (when asked for) and, in Benefit Mode, the receipt.
+    // R13: a payment recorded against a campaign level earns its voucher.
+    await dispatchVoucher(env.DB, orderId);
     await deliverOrderNotifications(env.DB, orderId, Astro.url.origin, settings ?? undefined);
     await dispatchReceipts(env.DB, orderId);
     return Astro.redirect(Astro.locals.urls.href(`/admin/orders/${publicId}`), 303);

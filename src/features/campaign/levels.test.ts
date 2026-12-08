@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  excessCents,
+  generateVoucherCode,
+  levelFor,
+  netQualifyingCents,
+  normalizeVoucherCode,
+  qualify,
+  voucherStillValid,
+  type CampaignLevel,
+  type QualifyOptions,
+} from './levels';
+
+// Monopolele 2027: individuals 30 / 100 / 250 €, companies 250 / 500 / 1,000 €.
+const levels: CampaignLevel[] = [
+  { productId: 1, audience: 'individual', thresholdCents: 3000 },
+  { productId: 2, audience: 'individual', thresholdCents: 10000 },
+  { productId: 3, audience: 'individual', thresholdCents: 25000 },
+  { productId: 11, audience: 'company', thresholdCents: 25000 },
+  { productId: 12, audience: 'company', thresholdCents: 50000 },
+  { productId: 13, audience: 'company', thresholdCents: 100000 },
+];
+const GRATITUDE = 99;
+const opts = (over: Partial<QualifyOptions> = {}): QualifyOptions => ({
+  levels,
+  freeDonationProductId: GRATITUDE,
+  audience: 'individual',
+  excessCounts: true,
+  ...over,
+});
+const tee = (price: number, min = 2500, quantity = 1) => ({ productId: 50, priceCents: price, minPriceCents: min, quantity });
+
+describe('levelFor', () => {
+  it('picks the highest threshold reached, for the audience only', () => {
+    expect(levelFor(levels, 'individual', 2999)).toBeNull();
+    expect(levelFor(levels, 'individual', 3000)?.productId).toBe(1);
+    expect(levelFor(levels, 'individual', 99999)?.productId).toBe(3);
+    expect(levelFor(levels, 'company', 30000)?.productId).toBe(11);
+    expect(levelFor(levels, 'company', 10000)).toBeNull();
+  });
+});
+
+describe('qualify', () => {
+  it('a level product names the level and counts what was paid for it', () => {
+    const q = qualify([{ productId: 2, priceCents: 15000, minPriceCents: 10000, quantity: 1 }, tee(2500)], opts());
+    expect(q).toEqual({ source: 'level', level: levels[1], qualifyingCents: 15000 });
+  });
+
+  it('a level counts even when the excess rule is off', () => {
+    const q = qualify([{ productId: 1, priceCents: 3000, minPriceCents: 3000, quantity: 1 }], opts({ excessCounts: false }));
+    expect(q?.source).toBe('level');
+  });
+
+  it('the excess above the perks reaches a level: 25 € tee paid 55 € → Friend', () => {
+    expect(qualify([tee(5500)], opts())).toEqual({ source: 'excess', level: levels[0], qualifyingCents: 3000 });
+  });
+
+  it('the free donation counts in full, added to the perks excess', () => {
+    const lines = [tee(4000), { productId: GRATITUDE, priceCents: 9000, minPriceCents: 100, quantity: 1 }];
+    expect(qualify(lines, opts())).toMatchObject({ source: 'excess', level: { productId: 2 }, qualifyingCents: 10500 });
+  });
+
+  it('nothing below the lowest threshold, nothing for standard lines', () => {
+    expect(qualify([tee(5000)], opts())).toBeNull();
+    expect(qualify([{ productId: 7, priceCents: 90000, minPriceCents: null, quantity: 1 }], opts())).toBeNull();
+  });
+
+  it('a company reaches the company levels through the excess', () => {
+    const big = [{ productId: GRATITUDE, priceCents: 60000, minPriceCents: 100, quantity: 1 }];
+    expect(qualify(big, opts({ audience: 'company' }))?.level.productId).toBe(12);
+    expect(qualify(big, opts())?.level.productId).toBe(3);
+  });
+
+  it('no excess level when the campaign turns the rule off', () => {
+    expect(qualify([tee(9000)], opts({ excessCounts: false }))).toBeNull();
+  });
+
+  it('quantity multiplies the excess', () => {
+    expect(excessCents([tee(4000, 2500, 2)], null)).toBe(3000);
+  });
+});
+
+describe('refunds', () => {
+  it('spread in proportion over the order', () => {
+    expect(netQualifyingCents(3000, 3000, 0)).toBe(3000);
+    expect(netQualifyingCents(3000, 6000, 3000)).toBe(1500);
+    expect(netQualifyingCents(3000, 3000, 3000)).toBe(0);
+    expect(netQualifyingCents(3000, 0, 0)).toBe(0);
+  });
+
+  it('a voucher survives while some level is still reached', () => {
+    expect(voucherStillValid(levels, 'individual', 3000)).toBe(true);
+    expect(voucherStillValid(levels, 'individual', 1500)).toBe(false);
+  });
+});
+
+describe('voucher codes', () => {
+  it('two groups of four from the unambiguous alphabet', () => {
+    for (let i = 0; i < 50; i++) expect(generateVoucherCode()).toMatch(/^[34679ACDEFGHJKMNPQRTUVWXY]{4}-[34679ACDEFGHJKMNPQRTUVWXY]{4}$/);
+  });
+
+  it('accepts a code however it was typed', () => {
+    expect(normalizeVoucherCode(' k7m4 - 9xwd ')).toBe('K7M4-9XWD');
+    expect(normalizeVoucherCode('K7M49XWD')).toBe('K7M4-9XWD');
+    expect(normalizeVoucherCode('K7M4-9XW')).toBeNull();
+    expect(normalizeVoucherCode('K0M4-9XWD')).toBeNull();
+  });
+});
