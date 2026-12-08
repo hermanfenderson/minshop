@@ -114,7 +114,11 @@ While the campaign is open, anyone donating through Gratitude or buying merch
 is **always invited to join the campaign** (Mauro, 2026-12-08, repeated), in
 three places:
 
-1. **Cart**, above the total: "Join the 2027 campaign?" with the three levels
+1. **At checkout, as a modal** (Mauro, 2026-12-08): pressing the checkout
+   button opens a modal that explains the campaign and offers the levels for
+   the donor's kind, **individual or company** (the company box). Without
+   JavaScript, the same offer as a box in the cart. The original plan was:
+   **Cart**, above the total: "Join the 2027 campaign?" with the three levels
    as buttons that add the level product; if the excess already reaches a
    tier, the box says instead "Your donation already makes you a Friend: your
    pin is waiting".

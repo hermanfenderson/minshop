@@ -330,14 +330,25 @@ archive (owner, 2026-12-08): a closed campaign keeps its page, counter and
 wall, read-only; an admin can still remove a name.
 
 **6. "On top" invite.** While the campaign is open, **anyone who takes Gratitude
-or merch is always invited to join the campaign** (owner, 2026-12-08), in three
-places: the **cart** (above the total, the levels as buttons; if the excess
-already reaches a level it says so instead), the **thank-you page** (with a
-link that opens a level checkout with the donor's data prefilled), and the
-**confirmation email**. Never when the order already contains a level
-product, nor outside the dates. When the excess already reaches a level the
-invite says so and offers the next level up ("you are a Friend already; 70 €
-more makes you a Supporter"). Texts per locale from the admin.
+or merch is always invited to join the campaign** (owner, 2026-12-08):
+
+- **At checkout, as a modal** (owner, 2026-12-08): when the donor presses the
+  checkout button, a modal explains the campaign in a few lines (picture of
+  the pins, what the levels give) and offers the levels **for the donor's
+  kind**: the individual levels for a person, the company levels when the
+  "Donating as a company?" box is ticked. Choosing one adds it to the order
+  and continues to payment; "No, thanks" continues as it was. Same component
+  family as the cart's free-donation modal. Without JavaScript the same offer
+  is a plain box in the cart above the total (invariant 1: never required).
+- **Thank-you page** after payment, when the order bought no level: the same
+  invite, with a link that opens a level checkout with the donor's data
+  prefilled.
+- **Confirmation email**: a paragraph with the same invite and link.
+
+Never when the order already contains a level product, nor outside the dates.
+When the excess already reaches a level the invite says so and offers the next
+level up ("you are a Friend already; 70 € more makes you a Supporter"). Texts
+per locale from the admin.
 
 **7. Where it shows.** A campaign section in the shop at `<mount>/<slug>/`
 (and per locale): text and video, counter, levels with buttons, milestones,
