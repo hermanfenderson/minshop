@@ -67,7 +67,9 @@ the costs directly with one of the campaign levels.*
   the dinner for companies). The list is configured per level product, text
   per locale, so it changes without code. Code in the email, on the order page
   and on the voucher itself, redeemable at the festival; admin marks each
-  entitlement collected, with the date. Vouchers exist for levels only. A
+  entitlement collected, with the date. **Every voucher always shows a mockup of the two pins** (Mauro,
+  2026-12-08): one picture per campaign, from Media. Vouchers exist for levels
+  only. A
   higher level lists its own entitlements in full, not "everything below
   plus".
 - Checkout extras for a level: display name for the wall (or anonymous; already
@@ -108,8 +110,9 @@ the costs directly with one of the campaign levels.*
 
 ### 5. The "on top" invite (Mauro, 2026-12-08)
 
-While the campaign is open, anyone donating through Gratitude or taking a perk
-is **always invited to add a level donation**, in three places:
+While the campaign is open, anyone donating through Gratitude or buying merch
+is **always invited to join the campaign** (Mauro, 2026-12-08, repeated), in
+three places:
 
 1. **Cart**, above the total: "Join the 2027 campaign?" with the three levels
    as buttons that add the level product; if the excess already reaches a

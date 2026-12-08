@@ -6,6 +6,8 @@
 --   `milestones` is JSON [{"amountCents", "text": {"en", "it"}}]. The goal is
 --   optional and stays private until goal_public = 1. desk_pin_hash is the PBKDF2
 --   hash of the voucher desk's PIN (features/auth/password.ts), never the PIN.
+--   voucher_image_key is the picture every voucher shows (Monopolele: the mockup
+--   of the two donor pins); a usage of a Media row, like a product image.
 -- campaign_levels — which products of the campaign's category are levels, and
 --   for whom: 'individual' or 'company' (separate products, owner 2026-12-08).
 --   The threshold is the product's own minimum price. `entitlements` is JSON per
@@ -32,6 +34,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
   texts          TEXT    NOT NULL DEFAULT '{}',
   milestones     TEXT    NOT NULL DEFAULT '[]',
   desk_pin_hash  TEXT,
+  voucher_image_key TEXT,
   created_at     TEXT    NOT NULL DEFAULT (datetime('now')),
   updated_at     TEXT    NOT NULL DEFAULT (datetime('now'))
 );

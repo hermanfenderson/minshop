@@ -303,7 +303,10 @@ names the level and **lists what that level is entitled to**, configured per
 level product with text per locale (each level lists its entitlements in
 full). Code in the email, on the order page and on the voucher, redeemable in
 person; each entitlement is marked **delivered** separately, with date and by
-whom. Vouchers exist for levels only. A level may also ask for extra consents
+whom. **Every voucher always shows the campaign's voucher picture** (owner,
+2026-12-08; Monopolele: a mockup of the two donor pins), chosen from Media in
+Admin → Campaign, in the email, on the order page and in the PDF. Vouchers
+exist for levels only. A level may also ask for extra consents
 at checkout (configurable text per locale, exported in the CSV), e.g. consent
 to be filmed and published.
 
@@ -326,13 +329,15 @@ belongs to its edition's campaign and stays published for good** in that year's
 archive (owner, 2026-12-08): a closed campaign keeps its page, counter and
 wall, read-only; an admin can still remove a name.
 
-**6. "On top" invite.** While the campaign is open, an order with Gratitude or
-perks and no level (reached or bought) is invited to add a level in three
+**6. "On top" invite.** While the campaign is open, **anyone who takes Gratitude
+or merch is always invited to join the campaign** (owner, 2026-12-08), in three
 places: the **cart** (above the total, the levels as buttons; if the excess
 already reaches a level it says so instead), the **thank-you page** (with a
 link that opens a level checkout with the donor's data prefilled), and the
-**confirmation email**. Never when the order contains or reached a level, nor
-outside the dates. Texts per locale from the admin.
+**confirmation email**. Never when the order already contains a level
+product, nor outside the dates. When the excess already reaches a level the
+invite says so and offers the next level up ("you are a Friend already; 70 €
+more makes you a Supporter"). Texts per locale from the admin.
 
 **7. Where it shows.** A campaign section in the shop at `<mount>/<slug>/`
 (and per locale): text and video, counter, levels with buttons, milestones,

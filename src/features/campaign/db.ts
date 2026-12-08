@@ -33,6 +33,7 @@ export interface CampaignRow {
   texts: string;
   milestones: string;
   desk_pin_hash: string | null;
+  voucher_image_key: string | null;
 }
 
 export interface VoucherRow {
