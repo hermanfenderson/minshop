@@ -277,7 +277,9 @@ minimum donation). A campaign sits on top, clearly separated, and asks for
 product counts towards the total": only campaign levels count, plus the excess
 rule below.
 
-**1. A campaign is configuration** (Admin → Campaign). One active campaign:
+**1. A campaign is configuration** (Admin → Campaign), **one per edition**:
+campaigns are rows, past ones stay readable (their page, counter and wall) and
+at most one is open at a time. Each has:
 name per locale, slug, **start and end dates** (outside them nothing of the
 campaign is shown and the invites are off), optional **public goal** that can
 stay hidden, **milestones** (amount, text per locale, reached flag computed),
@@ -319,8 +321,10 @@ first and last name, or anonymous). **No amounts, only the level.** Two
 groups: **individual donors** by level, top level first, chronological inside;
 **company donors**, with company name **and logo** (uploaded at checkout,
 shown on the wall only, all logos the same size, in order of arrival).
-**Sponsors are not on the wall** and are outside this feature. Published while
-the campaign is live and archived afterwards; an admin can remove a name.
+**Sponsors are not on the wall** and are outside this feature. **The wall
+belongs to its edition's campaign and stays published for good** in that year's
+archive (owner, 2026-12-08): a closed campaign keeps its page, counter and
+wall, read-only; an admin can still remove a name.
 
 **6. "On top" invite.** While the campaign is open, an order with Gratitude or
 perks and no level (reached or bought) is invited to add a level in three
@@ -336,8 +340,9 @@ wall, a company box linking to the store's sponsor page, where the money goes,
 and a pointer back to year-round support. The catalog hides the level products
 among the perks and shows a strip with the small counter and the campaign link
 while open. A public, briefly cached JSON at `<mount>/api/campaign.json`
-(total, donors, goal and percentage when public, days left, milestones,
-open/closed, wall) for a host site Minshop does not serve. Catalog API,
+for the open (or latest) campaign and `<mount>/api/campaigns/<slug>.json` for
+any edition (total, donors, goal and percentage when public, days left,
+milestones, open/closed, wall) for a host site Minshop does not serve. Catalog API,
 structured data and `llms.txt` describe levels as campaign donations with a
 voucher, not goods to ship.
 
@@ -640,7 +645,7 @@ Answered on 2026-12-08: selection by category (the campaign category); full
 level amount counts, and outside levels only the excess; levels only on the
 wall, no amounts; company levels are separate products; sponsors are not on
 the wall; one voucher per level listing its entitlements; a PIN desk for
-vouchers.
+vouchers; the wall is per edition and stays in that year's archive.
 
 1. **Gift**: an "on behalf of" field so the wall name and the voucher go to
    someone else. Proposal: yes.
@@ -651,8 +656,7 @@ vouchers.
 4. **Voucher format**: also a printable PDF like the receipt? Proposal: yes.
 5. **Names and texts**: campaign name and slug, company level names, page
    texts per locale. Placeholders until then.
-6. How long the wall stays published after the campaign ends.
-7. Can one contribution count in several campaigns? (Not needed: one active
+6. Can one contribution count in several campaigns? (Not needed: one active
    campaign.) Is the feature available in standard mode? (Not needed now.)
 
 ## Resumption protocol

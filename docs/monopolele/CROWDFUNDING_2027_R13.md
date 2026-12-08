@@ -102,7 +102,9 @@ the costs directly with one of the campaign levels.*
   level products at 250 / 500 / 1,000 €, in the campaign category, with the
   company data required at checkout. They count towards the total like the
   private levels.
-- Published while the campaign is live and archived; admin can remove a name.
+- **Edition-specific, and it stays live in that year's archive** (Mauro,
+  2026-12-08): each edition's campaign keeps its page, counter and wall after
+  closing, read-only. Admin can remove a name.
 
 ### 5. The "on top" invite (Mauro, 2026-12-08)
 
