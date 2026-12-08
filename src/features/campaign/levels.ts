@@ -138,3 +138,26 @@ export function normalizeVoucherCode(input: string): string | null {
   for (const ch of raw) if (!VOUCHER_ALPHABET.includes(ch)) return null;
   return `${raw.slice(0, 4)}-${raw.slice(4)}`;
 }
+
+/** Why a basket's campaign levels cannot go to checkout, if they cannot. */
+export type LevelProblem = 'several' | 'company-only' | 'person-only';
+
+/**
+ * A basket holds at most ONE campaign level (one voucher per order), and a
+ * level's audience must match the donor: company levels are for companies,
+ * individual levels for persons. Lines with no level are not this rule's
+ * business. `audiences` maps each level product to its audience.
+ */
+export function levelProblem(
+  lines: ReadonlyArray<{ productId: number; quantity: number }>,
+  audiences: ReadonlyMap<number, Audience>,
+  donorKind: 'person' | 'company',
+): LevelProblem | null {
+  const levels = lines.filter((l) => audiences.has(l.productId));
+  if (levels.length === 0) return null;
+  if (levels.length > 1 || levels[0].quantity > 1) return 'several';
+  const audience = audiences.get(levels[0].productId);
+  if (audience === 'company' && donorKind !== 'company') return 'company-only';
+  if (audience === 'individual' && donorKind === 'company') return 'person-only';
+  return null;
+}

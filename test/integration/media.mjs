@@ -133,6 +133,8 @@ try {
        key TEXT PRIMARY KEY,
        value TEXT NOT NULL,
        updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+    // As migrations/0051, only the column the media guards read.
+    `CREATE TABLE campaigns (id INTEGER PRIMARY KEY, voucher_image_key TEXT)`,
   ]) {
     await db.prepare(sql).run();
   }
@@ -287,6 +289,15 @@ try {
       .run();
     assert.equal(await deleteMediaRecord(db, m.id), null);
     await db.prepare("DELETE FROM settings WHERE key = 'logo_image_key'").run();
+    assert.equal(await deleteMediaRecord(db, m.id), m.image_key, 'freed media still refused');
+  });
+
+  await check('media on a campaign voucher cannot be deleted', async () => {
+    const m = await newMedia('media/pins.png');
+    await db.prepare('INSERT INTO campaigns (id, voucher_image_key) VALUES (1, ?)').bind(m.image_key).run();
+    assert.equal((await mediaUsage(db, m.id)).campaign, true);
+    assert.equal(await deleteMediaRecord(db, m.id), null);
+    await db.prepare('UPDATE campaigns SET voucher_image_key = NULL WHERE id = 1').run();
     assert.equal(await deleteMediaRecord(db, m.id), m.image_key, 'freed media still refused');
   });
 

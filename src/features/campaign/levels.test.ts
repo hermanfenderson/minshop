@@ -3,6 +3,7 @@ import {
   excessCents,
   generateVoucherCode,
   levelFor,
+  levelProblem,
   netQualifyingCents,
   normalizeVoucherCode,
   qualify,
@@ -104,5 +105,29 @@ describe('voucher codes', () => {
     expect(normalizeVoucherCode('K7M49XWD')).toBe('K7M4-9XWD');
     expect(normalizeVoucherCode('K7M4-9XW')).toBeNull();
     expect(normalizeVoucherCode('K0M4-9XWD')).toBeNull();
+  });
+});
+
+describe('levelProblem', () => {
+  const audiences = new Map<number, 'individual' | 'company'>([
+    [1, 'individual'],
+    [2, 'company'],
+  ]);
+  const line = (productId: number, quantity = 1) => ({ productId, quantity });
+
+  it('ignores baskets with no level', () => {
+    expect(levelProblem([line(9, 3)], audiences, 'person')).toBeNull();
+  });
+  it('allows one level that matches the donor', () => {
+    expect(levelProblem([line(1), line(9)], audiences, 'person')).toBeNull();
+    expect(levelProblem([line(2)], audiences, 'company')).toBeNull();
+  });
+  it('refuses two levels, or two units of one', () => {
+    expect(levelProblem([line(1), line(2)], audiences, 'company')).toBe('several');
+    expect(levelProblem([line(1, 2)], audiences, 'person')).toBe('several');
+  });
+  it('keeps company levels for companies and individual levels for persons', () => {
+    expect(levelProblem([line(2)], audiences, 'person')).toBe('company-only');
+    expect(levelProblem([line(1)], audiences, 'company')).toBe('person-only');
   });
 });

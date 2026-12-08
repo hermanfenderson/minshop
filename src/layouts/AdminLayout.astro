@@ -21,6 +21,7 @@ type Section =
   | 'navigation'
   | 'shipping'
   | 'receipts'
+  | 'campaign'
   | 'settings';
 
 interface Props {
@@ -56,9 +57,13 @@ const nav: { key: Section; label: string; href: string }[] = [
   { key: 'navigation', label: 'Navigation', href: Astro.locals.urls.href('/admin/navigation') },
   { key: 'shipping', label: 'Shipping', href: Astro.locals.urls.href('/admin/shipping') },
   { key: 'media', label: 'Media', href: Astro.locals.urls.href('/admin/media') },
-  // Receipts exist only in Benefit Mode; the page stays reachable by URL otherwise.
+  // Receipts and campaigns exist only in Benefit Mode; the pages stay reachable by URL otherwise.
   ...(Astro.locals.settings?.commerceMode === 'benefit'
-    ? [{ key: 'receipts' as const, label: 'Receipts', href: Astro.locals.urls.href('/admin/receipts') }]
+    ? [
+        { key: 'receipts' as const, label: 'Receipts', href: Astro.locals.urls.href('/admin/receipts') },
+        // Crowdfunding (R13) sits on Benefit Mode's donations.
+        { key: 'campaign' as const, label: 'Campaign', href: Astro.locals.urls.href('/admin/campaign') },
+      ]
     : []),
   { key: 'settings', label: 'Settings', href: Astro.locals.urls.href('/admin/settings') },
 ];

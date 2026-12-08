@@ -139,6 +139,9 @@ export async function deleteMediaRecord(
              WHERE settings.key IN ('logo_image_key', 'receipt_stamp_key', 'receipt_logo_key')
                AND settings.value = media.image_key
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM campaigns WHERE campaigns.voucher_image_key = media.image_key
+          )
         RETURNING image_key`,
     )
     .bind(id)

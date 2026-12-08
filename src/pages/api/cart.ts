@@ -14,6 +14,7 @@ import { benefitRules, isSingleUnitContribution } from '../../features/benefit/m
 import { readContribution } from '../../features/benefit/amount';
 import { contributionError } from '../../features/benefit/messages';
 import { getConfig } from '../../config';
+import { levelAudiences, levelPublicIds } from '../../features/campaign/db';
 
 export const prerender = false;
 
@@ -149,6 +150,16 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
       );
     }
     const key = cartKey(product.public_id, variantPublicId, [], amount.cents);
+    // Crowdfunding (R13): one campaign level per order — a new level replaces
+    // the one already in the basket (checkout enforces it too).
+    const levels = await levelAudiences(env.DB);
+    if (levels.has(product.id)) {
+      const levelIds = new Set(await levelPublicIds(env.DB));
+      for (const existing of Object.keys(cart)) {
+        const pid = parseCartKey(existing)?.productPublicId;
+        if (pid && pid !== product.public_id && levelIds.has(pid)) delete cart[existing];
+      }
+    }
     if (isSingleUnitContribution(product)) {
       // One line, one unit: a new amount replaces the earlier one.
       for (const existing of Object.keys(cart)) {

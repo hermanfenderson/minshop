@@ -12,6 +12,9 @@ import { catalogPath } from '../../features/settings/home';
 import { getReservationStatusSnapshot } from '../../features/orders/reservations';
 import { pendingOrderState } from '../../features/orders/pendingState';
 import { listOrderReceipts } from '../../features/receipts';
+import { loadOrderVoucher } from '../../features/campaign/db';
+import { voucherView } from '../../features/campaign/voucher';
+import { mediaUrl } from '../../features/media/url';
 import { listPackages, loadPackableLines, packedQuantities, waitingLines } from '../../features/fulfillment/packages';
 import { carrierName, trackingUrl } from '../../features/orders/tracking';
 
@@ -53,6 +56,17 @@ const stillWaiting = showShipping
 const shipDate = (iso: string | null) =>
   iso ? new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`).toLocaleDateString(Astro.locals.i18n.locale, { day: 'numeric', month: 'long' }) : null;
 const receipts = order?.donor ? (await listOrderReceipts(env.DB, order.id)).filter((r) => r.document) : [];
+// Crowdfunding (R13): the voucher the order earned, behind the private link only
+// (its code is what the festival desk redeems).
+const voucherData = order && isAccessToken(token) ? await loadOrderVoucher(env.DB, order.id) : null;
+const voucher = voucherData
+  ? voucherView(
+      voucherData.voucher,
+      Astro.locals.i18n.locale,
+      voucherData.deliveries,
+      voucherData.imageKey ? mediaUrl(voucherData.imageKey, getConfig().images.baseUrl) : null,
+    )
+  : null;
 
 // Customer reference: the ord_ token portion for new orders; legacy orders keep
 // showing their previously communicated calculated number.
@@ -217,6 +231,38 @@ const pageTitle = order
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+        {voucher && (
+          <section class="mt-8 overflow-hidden rounded-lg border border-line bg-surface" data-voucher>
+            {voucher.imageUrl && (
+              <img src={voucher.imageUrl} alt={t('benefit.voucher.imageAlt')} class="block w-full bg-paper" loading="lazy" decoding="async" />
+            )}
+            <div class="p-5">
+              <h2 class="font-serif text-2xl">{t('benefit.voucher.heading')}</h2>
+              {voucher.voided ? (
+                <p class="mt-3 text-sm text-muted">{t('benefit.voucher.voided')}</p>
+              ) : (
+                <>
+                  <p class="mt-2 text-sm text-muted">{t('benefit.voucher.intro', { level: voucher.levelName })}</p>
+                  <p class="mt-4 text-xs uppercase tracking-widest text-faint">{t('benefit.voucher.code')}</p>
+                  <p class="mt-1 select-all font-mono text-3xl tracking-[0.2em] text-brand" data-voucher-code>{voucher.code}</p>
+                  {voucher.items.length > 0 && (
+                    <>
+                      <p class="mt-5 text-xs uppercase tracking-widest text-faint">{t('benefit.voucher.gives')}</p>
+                      <ul class="mt-2 space-y-1 text-sm">
+                        {voucher.items.map((item) => (
+                          <li class:list={['flex gap-2', item.deliveredAt && 'text-muted line-through']}>
+                            <span aria-hidden="true">{item.deliveredAt ? '✓' : '•'}</span>
+                            <span>{item.text}{item.deliveredAt && <span class="ml-1 no-underline">({t('benefit.voucher.delivered')})</span>}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </>
+              )}
+            </div>
           </section>
         )}
         {order.donor && isAccessToken(token) && (

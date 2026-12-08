@@ -263,3 +263,145 @@ export async function dispatchVoucher(db: D1Database, orderId: number): Promise<
     console.error(`Voucher issuing failed for order ${orderId}:`, err);
   }
 }
+
+// ── Admin writes ─────────────────────────────────────────────────────────────
+
+export interface CampaignFields {
+  slug: string;
+  categoryId: number;
+  startsAt: string;
+  endsAt: string;
+  goalCents: number | null;
+  goalPublic: boolean;
+  excessCounts: boolean;
+  videoUrl: string | null;
+  /** JSON {locale: {name, intro, funds, invite}}. */
+  texts: string;
+  /** JSON [{amountCents, text: {locale: string}}]. */
+  milestones: string;
+}
+
+/** Create (id null) or update a campaign; returns its id. */
+export async function saveCampaign(db: D1Database, id: number | null, f: CampaignFields): Promise<number> {
+  const values = [
+    f.slug,
+    f.categoryId,
+    f.startsAt,
+    f.endsAt,
+    f.goalCents,
+    f.goalPublic ? 1 : 0,
+    f.excessCounts ? 1 : 0,
+    f.videoUrl,
+    f.texts,
+    f.milestones,
+  ];
+  if (id === null) {
+    const row = await db
+      .prepare(
+        `INSERT INTO campaigns (slug, category_id, starts_at, ends_at, goal_cents, goal_public, excess_counts, video_url, texts, milestones)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      )
+      .bind(...values)
+      .first<{ id: number }>();
+    return row!.id;
+  }
+  await db
+    .prepare(
+      `UPDATE campaigns SET slug = ?, category_id = ?, starts_at = ?, ends_at = ?, goal_cents = ?, goal_public = ?,
+              excess_counts = ?, video_url = ?, texts = ?, milestones = ?, updated_at = datetime('now')
+        WHERE id = ?`,
+    )
+    .bind(...values, id)
+    .run();
+  return id;
+}
+
+/**
+ * The voucher picture: a USAGE of a Media row (invariant 10), written in one
+ * guarded statement so it can never point at a file being deleted. An empty
+ * key clears it. Returns false when the key names no media.
+ */
+export async function setCampaignVoucherImage(db: D1Database, id: number, imageKey: string): Promise<boolean> {
+  if (!imageKey) {
+    await db.prepare('UPDATE campaigns SET voucher_image_key = NULL WHERE id = ?').bind(id).run();
+    return true;
+  }
+  const result = await db
+    .prepare(
+      `UPDATE campaigns SET voucher_image_key = (SELECT m.image_key FROM media m WHERE m.image_key = ?2)
+        WHERE id = ?1 AND EXISTS (SELECT 1 FROM media m WHERE m.image_key = ?2)`,
+    )
+    .bind(id, imageKey)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
+}
+
+export async function setCampaignDeskPinHash(db: D1Database, id: number, hash: string | null): Promise<void> {
+  await db.prepare('UPDATE campaigns SET desk_pin_hash = ? WHERE id = ?').bind(hash, id).run();
+}
+
+export interface LevelRow {
+  product_id: number;
+  audience: Audience;
+  entitlements: string;
+}
+
+export async function listLevelRows(db: D1Database): Promise<Map<number, LevelRow>> {
+  const { results } = await db.prepare('SELECT product_id, audience, entitlements FROM campaign_levels').all<LevelRow>();
+  return new Map((results ?? []).map((r) => [r.product_id, r]));
+}
+
+/** Make a product a level (audience set) or not (null), with its entitlements. */
+export async function saveLevel(
+  db: D1Database,
+  productId: number,
+  audience: Audience | null,
+  entitlements: Localized<string[]>,
+): Promise<void> {
+  if (audience === null) {
+    await db.prepare('DELETE FROM campaign_levels WHERE product_id = ?').bind(productId).run();
+    return;
+  }
+  await db
+    .prepare(
+      `INSERT INTO campaign_levels (product_id, audience, entitlements) VALUES (?, ?, ?)
+       ON CONFLICT(product_id) DO UPDATE SET audience = excluded.audience, entitlements = excluded.entitlements`,
+    )
+    .bind(productId, audience, JSON.stringify(entitlements))
+    .run();
+}
+
+export async function listVoucherDeliveries(db: D1Database, voucherId: number) {
+  const { results } = await db
+    .prepare('SELECT item, delivered_at, delivered_by FROM voucher_deliveries WHERE voucher_id = ? ORDER BY item')
+    .bind(voucherId)
+    .all<{ item: number; delivered_at: string; delivered_by: 'admin' | 'desk' }>();
+  return results ?? [];
+}
+
+/** An order's voucher with its deliveries and its campaign's picture key, or null. */
+export async function loadOrderVoucher(db: D1Database, orderId: number) {
+  const voucher = await getVoucherForOrder(db, orderId);
+  if (!voucher) return null;
+  const [deliveries, campaign] = await Promise.all([
+    listVoucherDeliveries(db, voucher.id),
+    db.prepare('SELECT voucher_image_key FROM campaigns WHERE id = ?').bind(voucher.campaign_id).first<{ voucher_image_key: string | null }>(),
+  ]);
+  return { voucher, deliveries, imageKey: campaign?.voucher_image_key ?? null };
+}
+
+/** Every level product with its audience, for the one-level-per-order rule. */
+export async function levelAudiences(db: D1Database): Promise<Map<number, Audience>> {
+  const { results } = await db
+    .prepare('SELECT product_id, audience FROM campaign_levels')
+    .all<{ product_id: number; audience: Audience }>();
+  return new Map((results ?? []).map((r) => [r.product_id, r.audience]));
+}
+
+/** The public ids of every level product (cart lines are keyed by them). */
+export async function levelPublicIds(db: D1Database): Promise<string[]> {
+  const { results } = await db
+    .prepare('SELECT p.public_id FROM campaign_levels cl JOIN products p ON p.id = cl.product_id WHERE p.public_id IS NOT NULL')
+    .all<{ public_id: string }>();
+  return (results ?? []).map((r) => r.public_id);
+}

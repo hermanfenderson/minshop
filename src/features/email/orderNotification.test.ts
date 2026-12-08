@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../orders/db';
-import { orderNotificationEmail } from './orderConfirmation';
+import { orderConfirmationEmail, orderNotificationEmail } from './orderConfirmation';
 
 
 const order = (overrides: Partial<Order> = {}): Order =>
@@ -68,5 +68,30 @@ describe('orderNotificationEmail', () => {
     expect(message.subject).toBe('New Minshop order #105');
     expect(message.text).toContain('Public ID: —');
     expect(message.html).not.toContain('null');
+  });
+});
+
+describe('orderConfirmationEmail voucher (R13)', () => {
+  const voucher = {
+    code: 'AC34-7FGH',
+    levelName: 'Amico',
+    items: [{ text: 'Spilletta', deliveredAt: null }],
+    voided: false,
+    imageUrl: 'https://shop.example/images/v.png',
+  };
+  const send = (v: typeof voucher | null) =>
+    orderConfirmationEmail(order(), [], 'https://shop.example', 'Shop', 'original', null, undefined, v);
+
+  it('carries the code, the level, the entitlements and the picture', () => {
+    const msg = send(voucher);
+    expect(msg.text).toContain('AC34-7FGH');
+    expect(msg.text).toContain('- Spilletta');
+    expect(msg.html).toContain('AC34-7FGH');
+    expect(msg.html).toContain('https://shop.example/images/v.png');
+  });
+
+  it('leaves a voided voucher, and no voucher, out', () => {
+    expect(send({ ...voucher, voided: true }).text).not.toContain('AC34-7FGH');
+    expect(send(null).html).not.toContain('AC34');
   });
 });

@@ -57,6 +57,9 @@ export const benefit = {
   'benefit.error.precision': 'That amount has too many decimal places.',
   'benefit.error.belowMinimum': 'The minimum donation for {name} is {price}.',
   'benefit.error.method': 'Donations can be paid by card only.',
+  'benefit.error.levelSeveral': 'One campaign level per donation, please: each level is its own voucher.',
+  'benefit.error.levelCompanyOnly': 'This level is for companies: tick “Donating as a company” and fill in its details.',
+  'benefit.error.levelPersonOnly': 'This level is for individuals; companies have their own levels.',
   'benefit.error.aboveMaximum': 'The largest donation we can accept online for {name} is {price}. Please contact us for more.',
 
   // Receipts (R11/R12/R15). Generic wording only; anything with legal weight is
@@ -97,4 +100,11 @@ export const benefit = {
   'benefit.receipt.heading': 'Receipts',
   'benefit.receipt.download': '{title} {label} (PDF)',
   'benefit.receipt.pending': 'Your receipt is being prepared and will appear here shortly.',
+  'benefit.voucher.heading': 'Your voucher',
+  'benefit.voucher.intro': 'Level {level}. Show this code at the festival to collect what it gives you.',
+  'benefit.voucher.code': 'Voucher code',
+  'benefit.voucher.gives': 'What it gives you',
+  'benefit.voucher.delivered': 'collected',
+  'benefit.voucher.voided': 'This voucher is no longer valid: the donation was refunded.',
+  'benefit.voucher.imageAlt': 'The donor pins',
 } satisfies Record<`benefit.${string}`, Message>;

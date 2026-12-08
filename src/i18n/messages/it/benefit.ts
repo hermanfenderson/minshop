@@ -45,6 +45,9 @@ export const benefit = {
   'benefit.donor.error': 'Controlla i dati per la ricevuta: {fields}.',
 
   'benefit.error.method': 'Le donazioni si pagano solo con carta.',
+  'benefit.error.levelSeveral': 'Un solo livello della campagna per donazione: ogni livello ha il suo voucher.',
+  'benefit.error.levelCompanyOnly': 'Questo livello è per le aziende: rispondi sì a «Sei un’azienda?» e compila i suoi dati.',
+  'benefit.error.levelPersonOnly': 'Questo livello è per i privati; le aziende hanno i loro livelli.',
   'benefit.error.invalid': 'Inserisci un importo, per esempio 25 o 25,50.',
   'benefit.error.precision': 'L’importo ha troppi decimali.',
   'benefit.error.belowMinimum': 'La donazione minima per {name} è {price}.',
@@ -88,4 +91,11 @@ export const benefit = {
   'benefit.receipt.heading': 'Ricevute',
   'benefit.receipt.download': '{title} {label} (PDF)',
   'benefit.receipt.pending': 'La ricevuta è in preparazione e comparirà qui a breve.',
+  'benefit.voucher.heading': 'Il tuo voucher',
+  'benefit.voucher.intro': 'Livello {level}. Mostra questo codice al festival per ritirare quello che ti spetta.',
+  'benefit.voucher.code': 'Codice del voucher',
+  'benefit.voucher.gives': 'Cosa ti spetta',
+  'benefit.voucher.delivered': 'ritirato',
+  'benefit.voucher.voided': 'Questo voucher non è più valido: la donazione è stata rimborsata.',
+  'benefit.voucher.imageAlt': 'Le spillette dei donatori',
 } satisfies Catalog;

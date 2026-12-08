@@ -9,6 +9,7 @@ import {
 } from '../products/image';
 import { carrierName, trackingUrl } from '../orders/tracking';
 import type { EmailMessage } from './provider';
+import type { VoucherView } from '../campaign/voucher';
 import {
   PALETTE,
   emailShell,
@@ -94,10 +95,13 @@ export function orderConfirmationEmail(
   /** Tokenized guest link (allowlisted email position); null = omit the link. */
   guestOrderUrl?: string | null,
   i18n: I18n = enI18n,
+  /** Crowdfunding (R13): the voucher the order earned; its picture URL absolute. */
+  voucher: VoucherView | null = null,
 ): EmailMessage {
   const { t, th } = i18n;
   const cfg = getConfig();
   const num = orderReference(order.public_id, order.id, cfg.orderNumber);
+  const showVoucher = voucher && !voucher.voided ? voucher : null;
   const money = (cents: number) => formatPrice(cents, order.currency, i18n.intl);
   const orderUrl = guestOrderUrl ?? null;
   const hasDigital = items.some((item) => Boolean(item.file_key));
@@ -114,6 +118,15 @@ export function orderConfirmationEmail(
     ...rows,
     ...totalLines(order, money, i18n),
     ...(hasDigital && orderUrl ? [``, t('email.confirmation.downloadReady')] : []),
+    ...(showVoucher
+      ? [
+          ``,
+          t('benefit.voucher.heading'),
+          t('benefit.voucher.intro', { level: showVoucher.levelName }),
+          `${t('benefit.voucher.code')}: ${showVoucher.code}`,
+          ...showVoucher.items.map((i) => `- ${i.text}`),
+        ]
+      : []),
     ...(orderUrl ? [``, t('email.text.viewOrder', { url: orderUrl })] : []),
   ].join('\n');
 
@@ -134,6 +147,7 @@ export function orderConfirmationEmail(
       (hasDigital && orderUrl
         ? `<p style="margin:20px 0 0;font-size:14px;">${t('email.confirmation.downloadReady')}</p>`
         : '') +
+      (showVoucher ? voucherBlock(showVoucher, i18n) : '') +
       (orderUrl ? emailButton(orderUrl, t('email.button.viewOrder')) : ''),
     footer: t('email.confirmation.footer'),
   });
@@ -150,6 +164,20 @@ export function orderConfirmationEmail(
  * Build the store-owner "new order" notification. `to` is the owner address;
  * `baseUrl` is the site origin for the admin order link.
  */
+/** The voucher as an email block: picture, level, code, what it gives. */
+function voucherBlock(v: VoucherView, i18n: I18n): string {
+  const { t } = i18n;
+  const img = v.imageUrl
+    ? `<img src="${escapeHtml(v.imageUrl)}" width="520" alt="${escapeHtml(t('benefit.voucher.imageAlt'))}" style="display:block;width:100%;max-width:520px;height:auto;border-radius:6px;margin:0 0 16px;" />`
+    : '';
+  const items = v.items.length
+    ? `${emailLabel(t('benefit.voucher.gives'))}<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6;">${v.items
+        .map((i) => `<li>${escapeHtml(i.text)}</li>`)
+        .join('')}</ul>`
+    : '';
+  return `<div style="margin:28px 0 0;padding:20px;border:1px solid ${PALETTE.line};border-radius:8px;">${img}<p style="margin:0;font-size:18px;font-weight:bold;">${escapeHtml(t('benefit.voucher.heading'))}</p><p style="margin:6px 0 0;font-size:14px;">${escapeHtml(t('benefit.voucher.intro', { level: v.levelName }))}</p>${emailLabel(t('benefit.voucher.code'))}<p style="margin:0;font-family:Menlo,Consolas,monospace;font-size:26px;letter-spacing:4px;font-weight:bold;">${escapeHtml(v.code)}</p>${items}</div>`;
+}
+
 export function orderNotificationEmail(
   order: Order,
   items: OrderItemWithImage[],

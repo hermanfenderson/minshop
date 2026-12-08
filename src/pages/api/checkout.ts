@@ -59,9 +59,23 @@ import { checkContribution, readContribution } from '../../features/benefit/amou
 import { contributionError } from '../../features/benefit/messages';
 import { findFreeDonationProduct } from '../../features/benefit/freeDonation';
 import { parseDonor, type Donor, type DonorProblem } from '../../features/benefit/donor';
+import { levelProblem, type LevelProblem } from '../../features/campaign/levels';
+import { levelAudiences } from '../../features/campaign/db';
 import { writeDonorDraft } from '../../features/benefit/donorDraft';
 
 export const prerender = false;
+
+const LEVEL_PROBLEM_MESSAGE = {
+  several: 'benefit.error.levelSeveral',
+  'company-only': 'benefit.error.levelCompanyOnly',
+  'person-only': 'benefit.error.levelPersonOnly',
+} as const satisfies Record<LevelProblem, string>;
+
+const LEVEL_PROBLEM_API: Record<LevelProblem, string> = {
+  several: 'One campaign level per order: each level is its own voucher.',
+  'company-only': 'This campaign level is for companies: send "donor" with "company": true.',
+  'person-only': 'This campaign level is for individuals; companies have their own levels.',
+};
 
 interface ShipTo {
   email: string;
@@ -323,6 +337,19 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect: astroRed
       return redirect(productPublicId ? `/express?${back}` : `/cart?${back}`, 303);
     }
     donor = parsed.donor;
+  }
+
+  // Crowdfunding (R13): one campaign level per order, and its audience must
+  // match the donor (company levels for companies, individual ones for persons).
+  if (donor) {
+    const problem = levelProblem(
+      lines.map((l) => ({ productId: l.product.id, quantity: l.qty })),
+      await levelAudiences(env.DB),
+      donor.kind,
+    );
+    if (problem) {
+      return redirect(`${errorPath}?error=${encodeURIComponent(t(LEVEL_PROBLEM_MESSAGE[problem]))}`, 303);
+    }
   }
 
   // Lightning + shipping enabled: we must collect the address before we can total
@@ -1113,6 +1140,17 @@ async function handleJsonCheckout(
         { error: 'Lightning is temporarily unavailable. Retry shortly, or use another method.', available_methods: available },
         503,
       );
+    }
+  }
+
+  if (jsonDonor) {
+    const problem = levelProblem(
+      lines.map((l) => ({ productId: l.product.id, quantity: l.qty })),
+      await levelAudiences(env.DB),
+      jsonDonor.kind,
+    );
+    if (problem) {
+      return cjson({ error: LEVEL_PROBLEM_API[problem] }, 400);
     }
   }
 

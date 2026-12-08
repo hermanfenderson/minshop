@@ -1,0 +1,349 @@
+---
+import { env } from 'cloudflare:workers';
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import MediaPicker from '../../features/media/MediaPicker.astro';
+import { mediaUrl } from '../../features/media/url';
+import { getConfig, formatPrice } from '../../config';
+import { toMajorUnits } from '../../money';
+import { languageSettings, LOCALE_REGISTRY } from '../../features/i18n/settings';
+import { listCategories } from '../../features/categories/db';
+import { hashPassword } from '../../features/auth/password';
+import {
+  listCampaigns,
+  listLevelRows,
+  saveCampaign,
+  saveLevel,
+  setCampaignDeskPinHash,
+  setCampaignVoucherImage,
+  type CampaignRow,
+  type Localized,
+} from '../../features/campaign/db';
+import {
+  formatMilestones,
+  localDayOf,
+  normalizeCampaignSlug,
+  parseAmount,
+  parseLines,
+  parseMilestones,
+  validDeskPin,
+  zonedInstant,
+} from '../../features/campaign/form';
+import { campaignPhase } from '../../features/campaign/window';
+
+// Crowdfunding (R13): one campaign per edition. Past campaigns stay listed and
+// editable, because their page and wall are that year's archive. The levels are
+// the products of the campaign's category marked here as a level, for
+// individuals or for companies, each with the list its voucher shows.
+
+const cfg = getConfig();
+const currency = cfg.currency;
+const timeZone = Astro.locals.settings?.timeZone ?? cfg.timeZone;
+const langs = languageSettings(Astro.locals.settings);
+const locales = langs.enabledLocales;
+const TEXT_FIELDS = [
+  { key: 'name', label: 'Campaign name', rows: 1 },
+  { key: 'intro', label: 'Why (intro on the campaign page)', rows: 4 },
+  { key: 'funds', label: 'Where the money goes', rows: 3 },
+  { key: 'invite', label: 'Checkout invite (the modal: a few lines)', rows: 3 },
+] as const;
+
+const campaigns = await listCampaigns(env.DB);
+const wanted = Astro.url.searchParams.get('id');
+const creating = Astro.url.searchParams.get('new') === '1' || campaigns.length === 0;
+let campaign: CampaignRow | null = creating
+  ? null
+  : (campaigns.find((c) => String(c.id) === wanted) ?? campaigns.find((c) => campaignPhase(c.starts_at, c.ends_at) !== 'closed') ?? campaigns[0] ?? null);
+
+let error = '';
+const here = (id: number | null, msg?: string) =>
+  Astro.locals.urls.href(`/admin/campaign${id ? `?id=${id}` : ''}${msg ? `${id ? '&' : '?'}msg=${encodeURIComponent(msg)}` : ''}`);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const get = (k: string) => String(form.get(k) ?? '').trim();
+  const action = get('_action');
+  const id = Number(get('id')) || null;
+
+  if (action === 'save') {
+    const slug = normalizeCampaignSlug(get('slug'));
+    const categoryId = Number(get('category_id'));
+    const startsAt = zonedInstant(get('starts_on'), '00:00:00', timeZone);
+    const endsAt = zonedInstant(get('ends_on'), '23:59:59', timeZone);
+    const goal = get('goal');
+    const goalCents = goal ? parseAmount(goal, currency) : null;
+    const { milestones, bad } = parseMilestones(get('milestones'), locales, currency);
+    const video = get('video_url');
+    if (!slug) error = 'Give the campaign a slug (its address in the shop).';
+    else if (!categoryId) error = 'Choose the category whose products are the levels.';
+    else if (!startsAt || !endsAt || Date.parse(endsAt) <= Date.parse(startsAt)) error = 'Check the dates: the last day must follow the first.';
+    else if (goal && goalCents === null) error = 'The goal is not an amount.';
+    else if (bad.length) error = `These milestone lines were not understood: ${bad.join(' / ')}`;
+    else if (video && !/^https:\/\/(www\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//.test(video)) error = 'The video must be a YouTube link.';
+    else if (campaigns.some((c) => c.slug === slug && c.id !== id)) error = 'Another campaign already uses that slug.';
+    if (!error) {
+      const texts: Record<string, Record<string, string>> = {};
+      for (const code of locales) {
+        texts[code] = {};
+        for (const f of TEXT_FIELDS) {
+          const v = get(`text:${f.key}:${code}`);
+          if (v) texts[code][f.key] = v.slice(0, 4000);
+        }
+      }
+      const saved = await saveCampaign(env.DB, id, {
+        slug,
+        categoryId,
+        startsAt: startsAt!,
+        endsAt: endsAt!,
+        goalCents,
+        goalPublic: form.get('goal_public') === 'on',
+        excessCounts: form.get('excess_counts') === 'on',
+        videoUrl: video || null,
+        texts: JSON.stringify(texts),
+        milestones: JSON.stringify(milestones),
+      });
+      return Astro.redirect(here(saved, 'Saved'), 303);
+    }
+  } else if (id && action === 'save_image') {
+    if (!(await setCampaignVoucherImage(env.DB, id, get('image_key')))) error = 'Choose an image from the media library.';
+    else return Astro.redirect(here(id, 'Saved'), 303);
+  } else if (id && action === 'save_pin') {
+    const pin = get('pin');
+    if (form.get('clear_pin') === 'on') {
+      await setCampaignDeskPinHash(env.DB, id, null);
+      return Astro.redirect(here(id, 'Desk PIN removed'), 303);
+    }
+    if (!validDeskPin(pin)) error = 'The PIN is 4 to 8 digits.';
+    else {
+      await setCampaignDeskPinHash(env.DB, id, await hashPassword(pin));
+      return Astro.redirect(here(id, 'Desk PIN changed'), 303);
+    }
+  } else if (id && action === 'save_levels') {
+    for (const productId of form.getAll('product_id').map(Number).filter(Boolean)) {
+      const audience = get(`audience:${productId}`);
+      const entitlements: Localized<string[]> = {};
+      for (const code of locales) {
+        const lines = parseLines(get(`entitlements:${productId}:${code}`));
+        if (lines.length) entitlements[code] = lines;
+      }
+      await saveLevel(env.DB, productId, audience === 'individual' || audience === 'company' ? audience : null, entitlements);
+    }
+    return Astro.redirect(here(id, 'Levels saved'), 303);
+  }
+}
+
+const categories = await listCategories(env.DB);
+const texts = (() => {
+  try {
+    return JSON.parse(campaign?.texts ?? '{}') as Record<string, Record<string, string>>;
+  } catch {
+    return {};
+  }
+})();
+const milestones = (() => {
+  try {
+    return JSON.parse(campaign?.milestones ?? '[]');
+  } catch {
+    return [];
+  }
+})();
+const major = (cents: number) => String(toMajorUnits(cents, currency));
+
+const { results: products } = campaign
+  ? await env.DB
+      .prepare(
+        `SELECT p.id, p.name, p.price_cents, p.active FROM products p
+           JOIN product_categories pc ON pc.product_id = p.id AND pc.category_id = ?
+          ORDER BY p.price_cents, p.name`,
+      )
+      .bind(campaign.category_id)
+      .all<{ id: number; name: string; price_cents: number; active: number }>()
+  : { results: [] };
+const levels = await listLevelRows(env.DB);
+const entitlementsText = (productId: number, code: string) => {
+  try {
+    return ((JSON.parse(levels.get(productId)?.entitlements ?? '{}') as Localized<string[]>)[code] ?? []).join('\n');
+  } catch {
+    return '';
+  }
+};
+const voucherCount = campaign
+  ? await env.DB
+      .prepare(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN voided_at IS NULL THEN qualifying_cents END), 0) AS cents
+           FROM vouchers WHERE campaign_id = ?`,
+      )
+      .bind(campaign.id)
+      .first<{ n: number; cents: number }>()
+  : null;
+const phaseLabel = { upcoming: 'Not open yet', open: 'Open', closed: 'Closed (archive)' } as const;
+const label = 'block text-xs font-medium uppercase tracking-wider text-gray-500';
+const input = 'mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm';
+const msg = Astro.url.searchParams.get('msg');
+---
+
+<AdminLayout title="Campaign" active="campaign">
+  <div class="flex flex-wrap items-baseline justify-between gap-3">
+    <h1 class="font-serif text-3xl tracking-tight">Campaign</h1>
+    <a href={Astro.locals.urls.href('/admin/campaign?new=1')} class="text-sm text-brand underline">New campaign</a>
+  </div>
+  <p class="mt-1 max-w-2xl text-sm text-gray-500">
+    A fundraising campaign on top of year-round support: donations at levels only, each with its voucher. One per
+    edition; past ones stay published as that year's archive.
+  </p>
+  {msg && <p class="mt-4 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{msg}</p>}
+  {error && <p class="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+
+  {campaigns.length > 1 && (
+    <nav class="mt-5 flex flex-wrap gap-2 text-sm">
+      {campaigns.map((c) => (
+        <a
+          href={here(c.id)}
+          class:list={['rounded-full border px-3 py-1', c.id === campaign?.id ? 'border-brand text-brand' : 'border-gray-300 text-gray-600']}
+        >{c.slug} · {phaseLabel[campaignPhase(c.starts_at, c.ends_at)]}</a>
+      ))}
+    </nav>
+  )}
+
+  {campaign && voucherCount && (
+    <p class="mt-5 text-sm text-gray-600">
+      <strong>{phaseLabel[campaignPhase(campaign.starts_at, campaign.ends_at)]}</strong>
+      {` · ${voucherCount.n} voucher${voucherCount.n === 1 ? '' : 's'} issued · ${formatPrice(voucherCount.cents, currency)} counted (before refunds)`}
+    </p>
+  )}
+
+  <section class="mt-6 rounded-lg border border-gray-200 bg-white p-5">
+    <h2 class="font-medium">{campaign ? 'Settings' : 'New campaign'}</h2>
+    <form method="POST" class="mt-4 space-y-5">
+      <input type="hidden" name="_action" value="save" />
+      {campaign && <input type="hidden" name="id" value={campaign.id} />}
+      <div class="grid gap-4 sm:grid-cols-2">
+        <label class="block"><span class={label}>Slug (address)</span>
+          <input name="slug" required class={input} value={campaign?.slug ?? ''} placeholder="campaign-2027" /></label>
+        <label class="block"><span class={label}>Levels category</span>
+          <select name="category_id" required class={input}>
+            <option value="">Choose…</option>
+            {categories.map((c) => <option value={c.id} selected={c.id === campaign?.category_id}>{c.name}</option>)}
+          </select></label>
+        <label class="block"><span class={label}>First day ({timeZone})</span>
+          <input type="date" name="starts_on" required class={input} value={campaign ? localDayOf(campaign.starts_at, timeZone) : ''} /></label>
+        <label class="block"><span class={label}>Last day</span>
+          <input type="date" name="ends_on" required class={input} value={campaign ? localDayOf(campaign.ends_at, timeZone) : ''} /></label>
+        <label class="block"><span class={label}>Goal ({currency.toUpperCase()}, optional)</span>
+          <input name="goal" inputmode="decimal" class={input} value={campaign?.goal_cents ? major(campaign.goal_cents) : ''} /></label>
+        <label class="block"><span class={label}>Video (YouTube link, optional)</span>
+          <input name="video_url" type="url" class={input} value={campaign?.video_url ?? ''} /></label>
+      </div>
+      <div class="space-y-2 text-sm">
+        <label class="flex items-center gap-2"><input type="checkbox" name="goal_public" checked={campaign?.goal_public === 1} /> Show the goal and the percentage publicly</label>
+        <label class="flex items-center gap-2"><input type="checkbox" name="excess_counts" checked={campaign ? campaign.excess_counts === 1 : true} /> Excess rule: donations above the perks' minimums, and the free donation, reach a level</label>
+      </div>
+      {locales.map((code) => (
+        <fieldset class="space-y-3 border-t border-gray-100 pt-4">
+          <legend class="text-sm font-medium">{LOCALE_REGISTRY[code]?.label ?? code}</legend>
+          {TEXT_FIELDS.map((f) =>
+            f.rows === 1 ? (
+              <label class="block"><span class={label}>{f.label}</span>
+                <input name={`text:${f.key}:${code}`} class={input} value={texts[code]?.[f.key] ?? ''} /></label>
+            ) : (
+              <label class="block"><span class={label}>{f.label}</span>
+                <textarea name={`text:${f.key}:${code}`} rows={f.rows} class={input}>{texts[code]?.[f.key] ?? ''}</textarea></label>
+            ),
+          )}
+        </fieldset>
+      ))}
+      <label class="block border-t border-gray-100 pt-4"><span class={label}>Milestones</span>
+        <span class="mt-1 block text-xs text-gray-500">One per line: amount | text in {locales.map((c) => LOCALE_REGISTRY[c]?.label ?? c).join(' | ')}</span>
+        <textarea name="milestones" rows="4" class={input} placeholder="5000 | …">{formatMilestones(milestones, locales, major)}</textarea></label>
+      <button class="rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">{campaign ? 'Save' : 'Create campaign'}</button>
+    </form>
+  </section>
+
+  {campaign && (
+    <>
+      <section class="mt-6 rounded-lg border border-gray-200 bg-white p-5">
+        <h2 class="font-medium">Levels</h2>
+        <p class="mt-1 text-xs text-gray-500">
+          The products of the levels category. The price is the level's threshold (a minimum donation). Each level's
+          voucher lists what it gives, one item per line, in full.
+        </p>
+        {products.length === 0 ? (
+          <p class="mt-3 text-sm text-gray-500">No products in this category yet: create the level products, then come back.</p>
+        ) : (
+          <form method="POST" class="mt-4 space-y-5">
+            <input type="hidden" name="_action" value="save_levels" />
+            <input type="hidden" name="id" value={campaign.id} />
+            {products.map((p) => (
+              <fieldset class="rounded-md border border-gray-100 p-4">
+                <input type="hidden" name="product_id" value={p.id} />
+                <div class="flex flex-wrap items-baseline justify-between gap-3">
+                  <legend class="font-medium">{p.name} <span class="text-sm text-gray-500">from {formatPrice(p.price_cents, currency)}{p.active ? '' : ' · inactive'}</span></legend>
+                  <select name={`audience:${p.id}`} class="rounded-md border border-gray-300 px-2 py-1 text-sm">
+                    <option value="">Not a level</option>
+                    <option value="individual" selected={levels.get(p.id)?.audience === 'individual'}>Level for individuals</option>
+                    <option value="company" selected={levels.get(p.id)?.audience === 'company'}>Level for companies</option>
+                  </select>
+                </div>
+                <div class:list={['mt-3 grid gap-3', locales.length > 1 && 'sm:grid-cols-2']}>
+                  {locales.map((code) => (
+                    <label class="block"><span class={label}>Voucher list · {LOCALE_REGISTRY[code]?.label ?? code}</span>
+                      <textarea name={`entitlements:${p.id}:${code}`} rows="4" class={input}>{entitlementsText(p.id, code)}</textarea></label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
+            <button class="rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">Save levels</button>
+          </form>
+        )}
+      </section>
+
+      <section class="mt-6 grid gap-6 sm:grid-cols-2">
+        <form method="POST" class="space-y-2 rounded-lg border border-gray-200 bg-white p-5" data-campaign-image>
+          <input type="hidden" name="_action" value="save_image" />
+          <input type="hidden" name="id" value={campaign.id} />
+          <input type="hidden" name="image_key" value={campaign.voucher_image_key ?? ''} data-image-key />
+          <h2 class="font-medium">Voucher picture</h2>
+          <p class="text-xs text-gray-500">Shown on every voucher: email, order page and PDF.</p>
+          <div class="flex h-32 items-center justify-center rounded-md border border-dashed border-gray-300 bg-gray-50 p-2">
+            {campaign.voucher_image_key
+              ? <img src={mediaUrl(campaign.voucher_image_key, cfg.images.baseUrl)} alt="" class="max-h-28 max-w-full object-contain" />
+              : <span class="text-xs text-gray-400">None</span>}
+          </div>
+          <div class="flex gap-2">
+            <MediaPicker id="campaign-voucher" label={campaign.voucher_image_key ? 'Replace' : 'Choose'} />
+            {campaign.voucher_image_key && <button type="submit" class="text-xs text-gray-500 underline" data-image-remove>Remove</button>}
+          </div>
+        </form>
+
+        <form method="POST" class="space-y-3 rounded-lg border border-gray-200 bg-white p-5">
+          <input type="hidden" name="_action" value="save_pin" />
+          <input type="hidden" name="id" value={campaign.id} />
+          <h2 class="font-medium">Voucher desk PIN</h2>
+          <p class="text-xs text-gray-500">
+            For the volunteers who hand out what vouchers give: opens the voucher desk only, nothing else of the admin.
+            {campaign.desk_pin_hash ? ' A PIN is set; changing it signs every desk out.' : ' No PIN yet: the desk is closed.'}
+          </p>
+          <label class="block"><span class={label}>New PIN (4–8 digits)</span>
+            <input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" autocomplete="off" class={input} /></label>
+          {campaign.desk_pin_hash && <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="clear_pin" /> Remove the PIN (close the desk)</label>}
+          <button class="rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">Save PIN</button>
+        </form>
+      </section>
+    </>
+  )}
+</AdminLayout>
+
+<script>
+  document.addEventListener('media:selected', (event) => {
+    const form = (event.target as HTMLElement).closest<HTMLFormElement>('[data-campaign-image]');
+    const field = form?.querySelector<HTMLInputElement>('[data-image-key]');
+    if (!form || !field) return;
+    field.value = (event as CustomEvent).detail.imageKey;
+    form.submit();
+  });
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-image-remove]')) {
+    button.addEventListener('click', () => {
+      const field = button.form?.querySelector<HTMLInputElement>('[data-image-key]');
+      if (field) field.value = '';
+    });
+  }
+</script>

@@ -35,6 +35,9 @@ import { shouldSendCustomerOrderEmail } from './orderPolicy';
 import { getUnpaidCheckout } from '../orders/unpaidCheckouts';
 import { paymentFailedCustomerEmail, paymentFailedOwnerEmail } from './paymentFailed';
 import { withMount } from '../../deployment';
+import { loadOrderVoucher } from '../campaign/db';
+import { voucherView, type VoucherView } from '../campaign/voucher';
+import { mediaUrl } from '../media/url';
 
 /**
  * Transactional-email outbox (see migration 0032). recordPaidOrder commits one
@@ -242,6 +245,7 @@ export async function deliverOrderNotifications(
               // position. The owner notification links to admin instead.
               await orderLink(),
               customer.i18n,
+              await orderVoucher(db, orderId, customer.locale, origin),
             )
           : // The owner reads it in the admin's language.
             orderNotificationEmail(order, items, notifyTo!, origin, storeName, s.imageDelivery,
@@ -371,5 +375,21 @@ export async function sweepStaleNotifications(db: D1Database, origin: string): P
     .all<{ reservation_id: string }>();
   for (const row of checkouts ?? []) {
     await deliverCheckoutNotifications(db, row.reservation_id, origin);
+  }
+}
+
+/**
+ * Crowdfunding (R13): the voucher for the receipt email, in the customer's
+ * language, its picture as an absolute URL (mail clients have no origin).
+ * A failed lookup sends the receipt without it rather than holding it back.
+ */
+async function orderVoucher(db: D1Database, orderId: number, locale: string, origin: string): Promise<VoucherView | null> {
+  try {
+    const data = await loadOrderVoucher(db, orderId);
+    if (!data) return null;
+    const img = data.imageKey ? new URL(mediaUrl(data.imageKey, getConfig().images.baseUrl), origin).toString() : null;
+    return voucherView(data.voucher, locale, data.deliveries, img);
+  } catch {
+    return null;
   }
 }

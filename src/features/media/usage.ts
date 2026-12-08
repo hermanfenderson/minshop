@@ -9,6 +9,8 @@ export interface MediaUsage {
   logo: boolean;
   /** Stamp or logo on Benefit Mode receipts. */
   receipt?: boolean;
+  /** The picture on a crowdfunding campaign's vouchers (R13). */
+  campaign?: boolean;
 }
 
 export function emptyUsage(): MediaUsage {
@@ -16,7 +18,7 @@ export function emptyUsage(): MediaUsage {
 }
 
 export function isUnused(usage: MediaUsage): boolean {
-  return usage.products.length === 0 && usage.pages.length === 0 && !usage.logo && !usage.receipt;
+  return usage.products.length === 0 && usage.pages.length === 0 && !usage.logo && !usage.receipt && !usage.campaign;
 }
 
 /**
@@ -62,13 +64,21 @@ export async function mediaUsageForIds(
   if (ids.length === 0) return usage;
 
   const placeholders = ids.map(() => '?').join(', ');
-  const [products, pages, logo] = await db.batch<Record<string, unknown>>([
+  const [products, pages, logo, campaigns] = await db.batch<Record<string, unknown>>([
     db.prepare(PRODUCT_USAGE_SQL.replace('%IDS%', placeholders)).bind(...ids),
     db.prepare(PAGE_USAGE_SQL.replace('%IDS%', placeholders)).bind(...ids),
     db.prepare(
       "SELECT key, value FROM settings WHERE key IN ('logo_image_key', 'receipt_stamp_key', 'receipt_logo_key')",
     ),
+    db.prepare(
+      `SELECT DISTINCT m.id AS media_id FROM media m JOIN campaigns c ON c.voucher_image_key = m.image_key
+        WHERE m.id IN (${placeholders})`,
+    ).bind(...ids),
   ]);
+  for (const row of (campaigns.results ?? []) as Array<{ media_id: number }>) {
+    const entry = usage.get(row.media_id);
+    if (entry) entry.campaign = true;
+  }
 
   for (const row of (products.results ?? []) as Array<{
     media_id: number;
@@ -115,7 +125,7 @@ export async function mediaUsage(db: D1Database, id: number): Promise<MediaUsage
 export interface UsageLink {
   href: string;
   label: string;
-  kind: 'product' | 'page' | 'logo' | 'receipt';
+  kind: 'product' | 'page' | 'logo' | 'receipt' | 'campaign';
   /** Tooltip. Per-kind rather than templated: "the logo that uses this image"
    *  reads wrong, because the logo IS the use rather than a thing having one. */
   title: string;
@@ -161,6 +171,16 @@ export function usageLinks(usage: MediaUsage): UsageLink[] {
           },
         ]
       : []),
+    ...(usage.campaign
+      ? [
+          {
+            href: withMount('/admin/campaign'),
+            label: 'Campaign voucher',
+            kind: 'campaign' as const,
+            title: 'Change the voucher picture in Campaign',
+          },
+        ]
+      : []),
   ];
 }
 
@@ -183,5 +203,6 @@ export function describeUsage(usage: MediaUsage): string {
   }
   if (usage.logo) parts.push('the store logo');
   if (usage.receipt) parts.push('the receipts');
+  if (usage.campaign) parts.push('a campaign voucher');
   return parts.join(' and ');
 }
