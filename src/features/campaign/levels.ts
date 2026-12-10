@@ -112,6 +112,31 @@ export function voucherStillValid(
   return levelFor(levels, audience, netCents) !== null;
 }
 
+/**
+ * Recovery (owner, 2026-12-10): a free donation made BEFORE the campaign opened
+ * still earns the level its amount reaches, so the donor's pin is waiting at
+ * the festival. Only the free donation lines count (not the excess over perks),
+ * and what counts is what remains after refunds. `qualifyingCents` is the gross
+ * free donation, as for every voucher.
+ */
+export function recoveredLevel(
+  lines: readonly QualifyingLine[],
+  freeDonationProductId: number | null,
+  levels: readonly CampaignLevel[],
+  audience: Audience,
+  orderTotalCents: number,
+  refundedCents: number,
+): { level: CampaignLevel; qualifyingCents: number; netCents: number } | null {
+  if (freeDonationProductId === null) return null;
+  const gift = excessCents(
+    lines.filter((l) => l.productId === freeDonationProductId),
+    freeDonationProductId,
+  );
+  const netCents = netQualifyingCents(gift, orderTotalCents, refundedCents);
+  const level = levelFor(levels, audience, netCents);
+  return level ? { level, qualifyingCents: gift, netCents } : null;
+}
+
 // Voucher codes are read aloud and typed on a phone at the festival: no 0/O,
 // 1/I/L, 5/S, 2/Z, 8/B. Eight characters in two groups (XXXX-XXXX) give about
 // 10^11 codes; uniqueness is the table's, a collision is simply retried.

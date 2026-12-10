@@ -178,6 +178,18 @@ of `monopolele-web` (`migrazione-zite/SCHEMA-PROPOSTA.md`, 2026-11-19):
   Wi-Fi or mobile data; no client JS required to mark a voucher.
 - The full admin keeps the same view with all the data, plus the CSV.
 
+### 9. Earlier donations get their pin too (Mauro, 2026-12-10)
+
+Whoever gave the free donation (Gratitude) **before the campaign opened** at or
+above a level's threshold is put on the pin list anyway. Admin → Campaign →
+**Earlier donations** lists those orders (after the previous campaign closed,
+net of refunds, only the free donation, not the excess over perks) and issues,
+for the ticked ones, the voucher of the level the amount reaches, marked
+`recovered` (migration 0052). Recovered vouchers show on the order page and at
+the desk like any other, but **do not count** towards the total or the donor
+count, are **not on the wall** (nobody opted in) and **send no email**: a
+message to those donors is a separate decision for Mauro.
+
 ## Unchanged
 
 Benefit Mode, receipts, refunds, donor data, "donation" wording, Stripe only,

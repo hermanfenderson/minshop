@@ -7,6 +7,7 @@ import {
   levelFor,
   netQualifyingCents,
   qualify,
+  recoveredLevel,
   type Audience,
   type CampaignLevel,
   type QualifyingLine,
@@ -50,6 +51,8 @@ export interface VoucherRow {
   /** JSON {locale: string[]}. */
   entitlements: string;
   voided_at: string | null;
+  /** 1 = issued by hand for a free donation made before the campaign opened. */
+  recovered: number;
   created_at: string;
 }
 
@@ -143,6 +146,48 @@ async function levelSnapshot(db: D1Database, productId: number) {
   return { levelName: JSON.stringify(names), entitlements: product?.entitlements || '{}' };
 }
 
+/** Write an order's voucher once (ON CONFLICT on order_id), snapshotting its level. */
+async function insertVoucher(
+  db: D1Database,
+  orderId: number,
+  campaignId: number,
+  level: CampaignLevel,
+  source: 'level' | 'excess',
+  qualifyingCents: number,
+  recovered: boolean,
+): Promise<void> {
+  const snap = await levelSnapshot(db, level.productId);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await db
+        .prepare(
+          `INSERT INTO vouchers (code, order_id, campaign_id, level_product_id, audience, source,
+                                 qualifying_cents, level_name, entitlements, recovered)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(order_id) DO NOTHING`,
+        )
+        .bind(
+          generateVoucherCode(),
+          orderId,
+          campaignId,
+          level.productId,
+          level.audience,
+          source,
+          qualifyingCents,
+          snap.levelName,
+          snap.entitlements,
+          recovered ? 1 : 0,
+        )
+        .run();
+      return;
+    } catch (err) {
+      // Only a code collision is worth another draw.
+      if (attempt < 4 && /UNIQUE/i.test(String((err as Error)?.message)) && /code/.test(String((err as Error)?.message))) continue;
+      throw err;
+    }
+  }
+}
+
 /**
  * The voucher an order earns, issued once. Returns the existing one on every
  * later call, null when the order reaches no level of any campaign.
@@ -199,35 +244,7 @@ export async function issueVoucher(db: D1Database, orderId: number): Promise<Vou
   });
   if (!q) return null;
 
-  const snap = await levelSnapshot(db, q.level.productId);
-  for (let attempt = 0; attempt < 5; attempt++) {
-    try {
-      await db
-        .prepare(
-          `INSERT INTO vouchers (code, order_id, campaign_id, level_product_id, audience, source,
-                                 qualifying_cents, level_name, entitlements)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(order_id) DO NOTHING`,
-        )
-        .bind(
-          generateVoucherCode(),
-          orderId,
-          campaign.id,
-          q.level.productId,
-          q.level.audience,
-          q.source,
-          q.qualifyingCents,
-          snap.levelName,
-          snap.entitlements,
-        )
-        .run();
-      break;
-    } catch (err) {
-      // Only a code collision is worth another draw.
-      if (attempt < 4 && /UNIQUE/i.test(String((err as Error)?.message)) && /code/.test(String((err as Error)?.message))) continue;
-      throw err;
-    }
-  }
+  await insertVoucher(db, orderId, campaign.id, q.level, q.source, q.qualifyingCents, false);
   return getVoucherForOrder(db, orderId);
 }
 
@@ -262,6 +279,95 @@ export async function dispatchVoucher(db: D1Database, orderId: number): Promise<
   } catch (err) {
     console.error(`Voucher issuing failed for order ${orderId}:`, err);
   }
+}
+
+// ── Recovery: free donations made before the campaign opened ───────────────
+
+export interface RecoveryCandidate {
+  orderId: number;
+  publicId: string | null;
+  createdAt: string;
+  email: string | null;
+  donorName: string | null;
+  /** The free donation, before refunds. */
+  giftCents: number;
+  /** What remains after refunds: decides the level. */
+  netCents: number;
+  level: CampaignLevel;
+}
+
+/**
+ * Orders that gave the free donation at or above a level's threshold before
+ * `campaign` opened (and after the previous campaign closed, so a donation is
+ * never recovered into two editions), with no voucher yet. Oldest first.
+ */
+export async function listRecoveryCandidates(db: D1Database, campaign: CampaignRow): Promise<RecoveryCandidate[]> {
+  const free = await findFreeDonationProduct(db);
+  if (!free) return [];
+  const levels = await getCampaignLevels(db, campaign);
+  if (levels.length === 0) return [];
+  const opens = Date.parse(campaign.starts_at);
+  const previousEnd = (await listCampaigns(db))
+    .filter((c) => c.id !== campaign.id && Date.parse(c.ends_at) <= opens)
+    .reduce((latest, c) => Math.max(latest, Date.parse(c.ends_at)), -Infinity);
+
+  const { results: orders } = await db
+    .prepare(
+      `SELECT o.id, o.public_id, o.created_at, o.email, o.donor, o.amount_total_cents, o.refunded_cents
+         FROM orders o
+        WHERE NOT EXISTS (SELECT 1 FROM vouchers v WHERE v.order_id = o.id)
+          AND EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.product_id = ?)
+        ORDER BY o.created_at, o.id`,
+    )
+    .bind(free.id)
+    .all<VoucherOrder & { public_id: string | null; email: string | null }>();
+
+  const candidates: RecoveryCandidate[] = [];
+  for (const order of orders ?? []) {
+    const at = sqlInstant(order.created_at).getTime();
+    if (!(at < opens && at > previousEnd)) continue;
+    const { results: items } = await db
+      .prepare('SELECT product_id, price_cents, min_price_cents, quantity FROM order_items WHERE order_id = ?')
+      .bind(order.id)
+      .all<{ product_id: number | null; price_cents: number; min_price_cents: number | null; quantity: number }>();
+    const donor = readStoredDonor(order.donor);
+    const r = recoveredLevel(
+      (items ?? []).map((i) => ({ productId: i.product_id, priceCents: i.price_cents, minPriceCents: i.min_price_cents, quantity: i.quantity })),
+      free.id,
+      levels,
+      donor?.kind === 'company' ? 'company' : 'individual',
+      order.amount_total_cents,
+      order.refunded_cents,
+    );
+    if (!r) continue;
+    candidates.push({
+      orderId: order.id,
+      publicId: order.public_id,
+      createdAt: order.created_at,
+      email: order.email,
+      donorName: donor?.name ?? null,
+      giftCents: r.qualifyingCents,
+      netCents: r.netCents,
+      level: r.level,
+    });
+  }
+  return candidates;
+}
+
+/**
+ * Issue the recovered vouchers for the chosen orders, re-checked against the
+ * candidates (a stale form never issues one that no longer qualifies). Safe to
+ * repeat: an order with a voucher is no longer a candidate. Returns how many.
+ */
+export async function recoverVouchers(db: D1Database, campaign: CampaignRow, orderIds: readonly number[]): Promise<number> {
+  const wanted = new Set(orderIds);
+  let issued = 0;
+  for (const c of await listRecoveryCandidates(db, campaign)) {
+    if (!wanted.has(c.orderId)) continue;
+    await insertVoucher(db, c.orderId, campaign.id, c.level, 'excess', c.giftCents, true);
+    issued++;
+  }
+  return issued;
 }
 
 // ── Admin writes ─────────────────────────────────────────────────────────────

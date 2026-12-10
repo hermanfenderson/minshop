@@ -7,6 +7,7 @@ import {
   netQualifyingCents,
   normalizeVoucherCode,
   qualify,
+  recoveredLevel,
   voucherStillValid,
   type CampaignLevel,
   type QualifyOptions,
@@ -129,5 +130,31 @@ describe('levelProblem', () => {
   it('keeps company levels for companies and individual levels for persons', () => {
     expect(levelProblem([line(2)], audiences, 'person')).toBe('company-only');
     expect(levelProblem([line(1)], audiences, 'company')).toBe('person-only');
+  });
+});
+
+describe('recoveredLevel (free donations made before the campaign)', () => {
+  const FREE = GRATITUDE;
+  const gift = (cents: number) => ({ productId: FREE, priceCents: cents, minPriceCents: 100, quantity: 1 });
+  const perk = { productId: 50, priceCents: 9000, minPriceCents: 2500, quantity: 1 };
+
+  it('gives the level the free donation reaches', () => {
+    expect(recoveredLevel([gift(3000)], FREE, levels, 'individual', 3000, 0)?.level.thresholdCents).toBe(3000);
+    expect(recoveredLevel([gift(12000)], FREE, levels, 'individual', 12000, 0)?.level.thresholdCents).toBe(10000);
+    expect(recoveredLevel([gift(2900)], FREE, levels, 'individual', 2900, 0)).toBeNull();
+  });
+
+  it('ignores the excess over perks: only the free donation is recovered', () => {
+    expect(recoveredLevel([perk, gift(1000)], FREE, levels, 'individual', 10000, 0)).toBeNull();
+  });
+
+  it('decides on what remains after refunds, keeping the gross as qualifying', () => {
+    const r = recoveredLevel([gift(4000)], FREE, levels, 'individual', 4000, 500);
+    expect(r).toMatchObject({ qualifyingCents: 4000, netCents: 3500 });
+    expect(recoveredLevel([gift(4000)], FREE, levels, 'individual', 4000, 2000)).toBeNull();
+  });
+
+  it('needs a free donation product', () => {
+    expect(recoveredLevel([gift(5000)], null, levels, 'individual', 5000, 0)).toBeNull();
   });
 });

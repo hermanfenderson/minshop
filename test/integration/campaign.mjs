@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Miniflare } from 'miniflare';
-import { dispatchVoucher, getOpenCampaign, getVoucherForOrder, issueVoucher } from '../../src/features/campaign/db.ts';
+import {
+  dispatchVoucher,
+  getOpenCampaign,
+  getVoucherForOrder,
+  issueVoucher,
+  listRecoveryCandidates,
+  recoverVouchers,
+} from '../../src/features/campaign/db.ts';
 import { findFreeDonationProduct } from '../../src/features/benefit/freeDonation.ts';
 
 // Crowdfunding vouchers (R13) against a real D1 and the real 0051 migration:
 // a level bought, the excess over a perk, the free donation, a company, an
-// order outside the campaign, idempotent redelivery, and a refund that voids.
+// order outside the campaign, idempotent redelivery, a refund that voids, and
+// the recovery of free donations made before the campaign opened (0052).
 const mf = new Miniflare({
   modules: true,
   script: 'export default { fetch() { return new Response("ok") } }',
@@ -25,19 +33,21 @@ try {
     'CREATE TABLE product_translations (product_id INTEGER, locale TEXT, name TEXT, PRIMARY KEY (product_id, locale))',
     'CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)',
     'CREATE TABLE product_categories (product_id INTEGER, category_id INTEGER, PRIMARY KEY (product_id, category_id))',
-    `CREATE TABLE orders (id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, donor TEXT,
+    `CREATE TABLE orders (id INTEGER PRIMARY KEY, public_id TEXT, email TEXT, created_at TEXT NOT NULL, donor TEXT,
        amount_total_cents INTEGER NOT NULL, refunded_cents INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, product_id INTEGER, name TEXT,
        price_cents INTEGER, quantity INTEGER, min_price_cents INTEGER)`,
   ]) {
     await exec(sql);
   }
-  const migration = readFileSync(new URL('../../migrations/0051_campaigns.sql', import.meta.url), 'utf8')
-    .split('\n')
-    .map((line) => line.replace(/--.*$/, ''))
-    .join('\n');
-  for (const statement of migration.split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
-    await exec(statement);
+  for (const file of ['0051_campaigns.sql', '0052_voucher_recovery.sql']) {
+    const migration = readFileSync(new URL(`../../migrations/${file}`, import.meta.url), 'utf8')
+      .split('\n')
+      .map((line) => line.replace(/--.*$/, ''))
+      .join('\n');
+    for (const statement of migration.split(';').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+      await exec(statement);
+    }
   }
 
   // Gratitude (id 1) comes first, as on the real shop; then a perk, then the
@@ -126,6 +136,26 @@ try {
   await exec('UPDATE orders SET refunded_cents = 500 WHERE id = 100');
   await dispatchVoucher(db, 100);
   assert.equal((await getVoucherForOrder(db, 100)).voided_at, null);
+
+  // Recovery: free donations made before the campaign opened. Order 105 (90 €,
+  // Nov 2026) was skipped by settlement; recovery offers it as Friend.
+  await order(107, '2026-10-01 10:00:00', 2500, [[1, 2500, 100]]); // below 30 €
+  await order(108, '2026-10-02 10:00:00', 8000, [[2, 8000, 2500]]); // perk excess only
+  await order(109, '2026-10-03 10:00:00', 4000, [[1, 4000, 100]]);
+  await exec('UPDATE orders SET refunded_cents = 2000 WHERE id = 109'); // 20 € left
+  await order(110, '2026-12-17 22:00:00', 3000, [[1, 3000, 100]]); // the evening before it opens
+  const campaign = await getOpenCampaign(db, new Date('2027-01-10T10:00:00Z'));
+  const candidates = await listRecoveryCandidates(db, campaign);
+  assert.deepEqual(candidates.map((c) => [c.orderId, c.level.productId]), [[105, 10], [110, 10]]);
+  assert.equal(await recoverVouchers(db, campaign, [105]), 1, 'only the ticked order');
+  const v105 = await getVoucherForOrder(db, 105);
+  assert.equal(v105.recovered, 1);
+  assert.equal(v105.source, 'excess');
+  assert.equal(v105.qualifying_cents, 9000);
+  assert.deepEqual((await listRecoveryCandidates(db, campaign)).map((c) => c.orderId), [110], 'a recovered order leaves the list');
+  assert.equal(await recoverVouchers(db, campaign, [105, 109]), 0, 'repeating, or a non-candidate, issues nothing');
+  assert.equal((await issueVoucher(db, 105)).code, v105.code, 'settlement keeps the recovered voucher');
+  assert.equal((await getVoucherForOrder(db, 100)).recovered, 0, 'campaign vouchers are not recovered ones');
 
   console.log('campaign integration: ok');
 } finally {
