@@ -14,6 +14,7 @@ import {
 } from './levels.ts';
 import { campaignPhase } from './window.ts';
 import { queueNotification } from '../email/outboxStore.ts';
+import type { CampaignVoucherFact } from './stats.ts';
 
 /**
  * Crowdfunding (R13) storage: campaigns, their levels, and the voucher an order
@@ -54,6 +55,8 @@ export interface VoucherRow {
   voided_at: string | null;
   /** 1 = issued by hand for a free donation made before the campaign opened. */
   recovered: number;
+  /** 1 = taken off the donor wall by the admin. */
+  wall_hidden: number;
   created_at: string;
 }
 
@@ -519,4 +522,76 @@ export async function levelPublicIds(db: D1Database): Promise<string[]> {
     .prepare('SELECT p.public_id FROM campaign_levels cl JOIN products p ON p.id = cl.product_id WHERE p.public_id IS NOT NULL')
     .all<{ public_id: string }>();
   return (results ?? []).map((r) => r.public_id);
+}
+
+// ── Counter and wall ─────────────────────────────────────────────────────────
+
+/** The name a donor asked to show on the wall, or null (not listed). */
+export function wallNameOf(donorJson: string | null): string | null {
+  const donor = readStoredDonor(donorJson);
+  if (!donor?.listed) return null;
+  return (donor.kind === 'company' ? donor.name : donor.displayName)?.trim() || null;
+}
+
+/** Every voucher of a campaign with what the counter and the wall need. */
+export async function campaignVoucherFacts(db: D1Database, campaignId: number): Promise<CampaignVoucherFact[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT v.level_product_id, v.audience, v.qualifying_cents, v.voided_at, v.recovered, v.wall_hidden,
+              v.created_at, o.amount_total_cents, o.refunded_cents, o.donor
+         FROM vouchers v JOIN orders o ON o.id = v.order_id
+        WHERE v.campaign_id = ?
+        ORDER BY v.created_at, v.id`,
+    )
+    .bind(campaignId)
+    .all<{
+      level_product_id: number | null;
+      audience: Audience;
+      qualifying_cents: number;
+      voided_at: string | null;
+      recovered: number;
+      wall_hidden: number;
+      created_at: string;
+      amount_total_cents: number;
+      refunded_cents: number;
+      donor: string | null;
+    }>();
+  return (results ?? []).map((r) => ({
+    levelProductId: r.level_product_id,
+    audience: r.audience,
+    qualifyingCents: r.qualifying_cents,
+    orderTotalCents: r.amount_total_cents,
+    refundedCents: r.refunded_cents,
+    voided: Boolean(r.voided_at),
+    recovered: r.recovered === 1,
+    wallHidden: r.wall_hidden === 1,
+    wallName: wallNameOf(r.donor),
+    createdAt: r.created_at,
+  }));
+}
+
+/** Level products' names per locale ("*" = the source name), for the public JSON. */
+export async function levelNameMaps(db: D1Database, productIds: readonly number[]): Promise<Map<number, Localized<string>>> {
+  const out = new Map<number, Localized<string>>();
+  if (productIds.length === 0) return out;
+  const marks = productIds.map(() => '?').join(', ');
+  const { results: names } = await db
+    .prepare(`SELECT id, name FROM products WHERE id IN (${marks})`)
+    .bind(...productIds)
+    .all<{ id: number; name: string }>();
+  for (const r of names ?? []) out.set(r.id, { '*': r.name });
+  const { results: tr } = await db
+    .prepare(`SELECT product_id, locale, name FROM product_translations WHERE product_id IN (${marks}) AND name IS NOT NULL AND name <> ''`)
+    .bind(...productIds)
+    .all<{ product_id: number; locale: string; name: string }>();
+  for (const r of tr ?? []) {
+    const map = out.get(r.product_id);
+    if (map) map[r.locale] = r.name;
+  }
+  return out;
+}
+
+/** Take a voucher's name off the wall, or put it back. */
+export async function setWallHidden(db: D1Database, voucherId: number, hidden: boolean): Promise<void> {
+  await db.prepare('UPDATE vouchers SET wall_hidden = ? WHERE id = ?').bind(hidden ? 1 : 0, voucherId).run();
 }

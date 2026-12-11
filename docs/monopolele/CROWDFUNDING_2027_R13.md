@@ -192,6 +192,34 @@ the desk like any other, but **do not count** towards the total or the donor
 count, are **not on the wall** (nobody opted in) and **send no email**: a
 message to those donors is a separate decision for Mauro.
 
+### 10. Archiving the edition (Mauro, 2026-12-11)
+
+The campaign page in the shop is dynamic (Astro SSR on the shop Worker, D1).
+It never enters the edition archive as such. It must stay coherent with
+`monopolele-archives` (`docs/architecture/annual-archive-contract.md`,
+`url-policy.md`), checked 2026-12-11:
+
+- **Data:** once the campaign is closed, `/api/campaigns/<slug>.json`
+  (schema `minshop.campaign/1`) is final. A frozen copy goes into
+  `monopolele-web` as content of the edition (e.g. `content/2027/campaign.json`),
+  with its source and hash recorded. It is never read from the shop or D1 at
+  build time.
+- **Page:** `monopolele-web` renders `/2027/campaign/` and
+  `/it/2027/campaign/` from that copy (English slug, not translated; the pair
+  goes in `routes.json`). It shows the texts, the final total and donors, the
+  milestones and the wall. It has no donate buttons, no `/support/` links and
+  no shop scripts; these removals are listed in `archive-changes.md`.
+- **Video:** an external YouTube link, listed among the external services,
+  ideally with a local poster image.
+- **Privacy:** the JSON holds only names whose owners consented at checkout,
+  plus aggregates; no amounts, emails or raw exports. The archive brief admits
+  public thank-you names when their publication was confirmed: the checkout
+  consent text must say that the name stays in the edition's archive. Removing
+  a name after archiving means a new archive version (reason, diff, QA,
+  checksums).
+- **Open:** whether the stable slug is `campaign` or an existing root page
+  slug (`donations`, `give`); decide with the site work.
+
 ## Unchanged
 
 Benefit Mode, receipts, refunds, donor data, "donation" wording, Stripe only,
