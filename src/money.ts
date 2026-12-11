@@ -62,7 +62,9 @@ export function formatMoney(cents: number, currency: string, intl: string = DEFA
   const cacheKey = `${intl}|${code}`;
   let formatter = priceFormatters.get(cacheKey);
   if (!formatter) {
-    formatter = new Intl.NumberFormat(intl, { style: 'currency', currency: code });
+    // Grouping always (owner, 2026-12-11): Italian Intl leaves four-digit amounts
+    // ungrouped ("5000 €" next to "10.000 €"); money reads the same at every size.
+    formatter = new Intl.NumberFormat(intl, { style: 'currency', currency: code, useGrouping: 'always' } as Intl.NumberFormatOptions);
     priceFormatters.set(cacheKey, formatter);
   }
   return formatter.format(toMajorUnits(cents, currency));

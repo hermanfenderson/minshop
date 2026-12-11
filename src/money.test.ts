@@ -71,7 +71,9 @@ describe('localized formatting', () => {
 
   it('formats prices in the given Intl locale', () => {
     // Intl separates the amount and the symbol with a no-break space.
-    expect(formatMoney(123456, 'eur', 'it-IT')).toBe('1234,56 €');
+    // Four-digit amounts are grouped too (Italian Intl would leave them bare).
+    expect(formatMoney(123456, 'eur', 'it-IT')).toBe('1.234,56 €');
+    expect(formatMoney(500000, 'eur', 'it-IT')).toBe('5.000,00 €');
     expect(formatMoney(1999, 'eur', 'de-DE')).toBe('19,99 €');
     expect(formatMoney(1000, 'jpy', 'ja-JP')).toBe('￥1,000');
     expect(formatMoney(2500, 'bhd', 'en-US')).toBe('BHD 2.500');
