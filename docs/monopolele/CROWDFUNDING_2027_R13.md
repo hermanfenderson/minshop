@@ -95,9 +95,10 @@ the costs directly with one of the campaign levels.*
 - Opt-in at checkout only; chosen name or first+last name; "anonymous" on
   request. **No amounts**, only the tier (open question 4).
 - **Two separate groups**: **Donors** (private) in the three tiers, top tier
-  first, chronological inside; **Company donors**, with the company name **and
-  logo** (uploaded at checkout; shown here and nowhere else, all logos the same
-  size, in order of arrival, under a heading that says they donated).
+  first, chronological inside; **Company donors**, with the company name only,
+  in their tiers the same way, under a heading that says they donated.
+  **No logos** (Mauro, 2026-12-11): they are donations, not sponsorships, and a
+  logo would read as one.
 - **Sponsors are not on the wall** and are not part of this work (Mauro,
   2026-12-08).
 - Company levels are **separate products** (Mauro, 2026-12-08): three company
@@ -152,8 +153,9 @@ Texts per locale from the admin, placeholders to start.
 
 - Admin → Campaign: configuration above, preview of counter and wall, list of
   campaign donations with level, wall name, voucher and collection status,
-  CSV export (artist photo list from Supporter, on-stage Patrons with video
-  consent, company dinner guests).
+  CSV export (artist photo/selfie list from Supporter, on-stage Patrons with
+  video consent, dinner guests: private Patrons and company Supporter/Patron,
+  with the chosen evening; the admin sets a seat cap per evening).
 - Each entitlement on a voucher is marked collected by hand, with the date.
 
 ### 8. Voucher desk with a PIN (Mauro, 2026-12-08)
