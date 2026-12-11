@@ -98,4 +98,6 @@ export const benefit = {
   'benefit.voucher.delivered': 'ritirato',
   'benefit.voucher.voided': 'Questo voucher non è più valido: la donazione è stata rimborsata.',
   'benefit.voucher.imageAlt': 'Le spillette dei donatori',
+  'benefit.voucher.emailSubject': 'Il tuo voucher da {store}',
+  'benefit.voucher.recoveredIntro': 'Grazie per aver donato prima dell\'apertura della nostra campagna: la tua donazione raggiunge uno dei suoi livelli, quindi anche questo voucher è tuo.',
 } satisfies Catalog;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../orders/db';
-import { orderConfirmationEmail, orderNotificationEmail } from './orderConfirmation';
+import { campaignVoucherEmail, orderConfirmationEmail, orderNotificationEmail } from './orderConfirmation';
+import { enI18n } from '../../i18n/index.ts';
 
 
 const order = (overrides: Partial<Order> = {}): Order =>
@@ -78,6 +79,7 @@ describe('orderConfirmationEmail voucher (R13)', () => {
     items: [{ text: 'Spilletta', deliveredAt: null }],
     voided: false,
     imageUrl: 'https://shop.example/images/v.png',
+    note: null as string | null,
   };
   const send = (v: typeof voucher | null) =>
     orderConfirmationEmail(order(), [], 'https://shop.example', 'Shop', 'original', null, undefined, v);
@@ -93,5 +95,22 @@ describe('orderConfirmationEmail voucher (R13)', () => {
   it('leaves a voided voucher, and no voucher, out', () => {
     expect(send({ ...voucher, voided: true }).text).not.toContain('AC34-7FGH');
     expect(send(null).html).not.toContain('AC34');
+  });
+
+  it("adds a company voucher's note, escaped", () => {
+    const msg = send({ ...voucher, note: 'We will contact you <soon> for the window sticker.' });
+    expect(msg.text).toContain('We will contact you <soon> for the window sticker.');
+    expect(msg.html).toContain('We will contact you &lt;soon&gt; for the window sticker.');
+    expect(send(voucher).html).not.toContain('white-space:pre-line');
+  });
+
+  it('sends a recovered voucher on its own, with the order link', () => {
+    const msg = campaignVoucherEmail(order(), voucher, 'Shop', 'https://shop.example/order/otk_x', enI18n);
+    expect(msg.to).toBe(order().email);
+    expect(msg.subject).toBe('Your voucher from Shop');
+    expect(msg.text).toContain('before our campaign opened');
+    expect(msg.text).toContain('AC34-7FGH');
+    expect(msg.html).toContain('https://shop.example/order/otk_x');
+    expect(msg.html).toContain('https://shop.example/images/v.png');
   });
 });

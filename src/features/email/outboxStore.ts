@@ -11,7 +11,9 @@ import type { D1Database } from '@cloudflare/workers-types';
  * ordering pass unnoticed.
  */
 
-export const NOTIFICATION_KINDS = ['customer-receipt', 'owner-notification', 'order-shipped'] as const;
+// 'campaign-voucher': the voucher alone, for an order that got one after its
+// receipt went out (R13 recovery of donations made before the campaign).
+export const NOTIFICATION_KINDS = ['customer-receipt', 'owner-notification', 'order-shipped', 'campaign-voucher'] as const;
 
 /** Emails about a checkout whose delayed payment failed (no order exists). */
 export const CHECKOUT_NOTIFICATION_KINDS = ['payment-failed-customer', 'payment-failed-owner'] as const;

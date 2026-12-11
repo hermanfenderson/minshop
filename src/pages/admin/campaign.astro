@@ -9,6 +9,7 @@ import { languageSettings, LOCALE_REGISTRY } from '../../features/i18n/settings'
 import { listCategories } from '../../features/categories/db';
 import { hashPassword } from '../../features/auth/password';
 import { orderReference } from '../../features/orders/number';
+import { deliverOrderNotifications } from '../../features/email/outbox';
 import {
   listCampaigns,
   listLevelRows,
@@ -48,6 +49,7 @@ const TEXT_FIELDS = [
   { key: 'intro', label: 'Why (intro on the campaign page)', rows: 4 },
   { key: 'funds', label: 'Where the money goes', rows: 3 },
   { key: 'invite', label: 'Checkout invite (the modal: a few lines)', rows: 3 },
+  { key: 'companyNote', label: 'Company vouchers: what happens next (email and order page)', rows: 3 },
 ] as const;
 
 const campaigns = await listCampaigns(env.DB);
@@ -137,8 +139,17 @@ if (Astro.request.method === 'POST') {
     if (!target) error = 'Campaign not found.';
     else if (chosen.length === 0) error = 'Tick at least one donation to recover.';
     else {
-      const n = await recoverVouchers(env.DB, target, chosen);
-      return Astro.redirect(here(id, `${n} voucher${n === 1 ? '' : 's'} recovered`), 303);
+      const issued = await recoverVouchers(env.DB, target, chosen);
+      // Send the voucher emails now; a failure stays queued for the sweep.
+      for (const orderId of issued) {
+        try {
+          await deliverOrderNotifications(env.DB, orderId, Astro.url.origin);
+        } catch (err) {
+          console.error(`Recovered voucher email for order ${orderId} failed:`, err);
+        }
+      }
+      const n = issued.length;
+      return Astro.redirect(here(id, `${n} voucher${n === 1 ? '' : 's'} recovered and emailed`), 303);
     }
   }
 }
@@ -323,7 +334,7 @@ const msg = Astro.url.searchParams.get('msg');
         <p class="mt-1 max-w-2xl text-xs text-gray-500">
           Free donations made before this campaign opened that reach a level after refunds. Recovering gives each its
           level's voucher (the pin and the rest), on the order page and at the desk. Recovered vouchers do not count
-          towards the total or the donors, are not on the wall, and send no email.
+          towards the total or the donors and are not on the wall. Each donor with an address is emailed their voucher.
         </p>
         {recovery.length === 0 ? (
           <p class="mt-3 text-sm text-gray-500">Nothing to recover.</p>
@@ -348,7 +359,7 @@ const msg = Astro.url.searchParams.get('msg');
                 ))}
               </tbody>
             </table>
-            <button class="mt-4 rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">Recover the ticked vouchers</button>
+            <button class="mt-4 rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">Recover and email the ticked vouchers</button>
           </form>
         )}
       </section>

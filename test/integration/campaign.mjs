@@ -37,6 +37,9 @@ try {
        amount_total_cents INTEGER NOT NULL, refunded_cents INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, product_id INTEGER, name TEXT,
        price_cents INTEGER, quantity INTEGER, min_price_cents INTEGER)`,
+    `CREATE TABLE order_notifications (order_id INTEGER NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
+       attempts INTEGER NOT NULL DEFAULT 0, lease_expires_at TEXT, last_error TEXT,
+       created_at TEXT NOT NULL DEFAULT (datetime('now')), sent_at TEXT, PRIMARY KEY (order_id, kind))`,
   ]) {
     await exec(sql);
   }
@@ -144,16 +147,24 @@ try {
   await order(109, '2026-10-03 10:00:00', 4000, [[1, 4000, 100]]);
   await exec('UPDATE orders SET refunded_cents = 2000 WHERE id = 109'); // 20 € left
   await order(110, '2026-12-17 22:00:00', 3000, [[1, 3000, 100]]); // the evening before it opens
+  await exec("UPDATE orders SET email = 'ada@example.com' WHERE id = 105");
   const campaign = await getOpenCampaign(db, new Date('2027-01-10T10:00:00Z'));
   const candidates = await listRecoveryCandidates(db, campaign);
   assert.deepEqual(candidates.map((c) => [c.orderId, c.level.productId]), [[105, 10], [110, 10]]);
-  assert.equal(await recoverVouchers(db, campaign, [105]), 1, 'only the ticked order');
+  assert.deepEqual(await recoverVouchers(db, campaign, [105]), [105], 'only the ticked order');
+  assert.deepEqual(
+    (await db.prepare('SELECT order_id, kind, state FROM order_notifications').all()).results,
+    [{ order_id: 105, kind: 'campaign-voucher', state: 'pending' }],
+    'the voucher email is queued',
+  );
   const v105 = await getVoucherForOrder(db, 105);
   assert.equal(v105.recovered, 1);
   assert.equal(v105.source, 'excess');
   assert.equal(v105.qualifying_cents, 9000);
   assert.deepEqual((await listRecoveryCandidates(db, campaign)).map((c) => c.orderId), [110], 'a recovered order leaves the list');
-  assert.equal(await recoverVouchers(db, campaign, [105, 109]), 0, 'repeating, or a non-candidate, issues nothing');
+  assert.deepEqual(await recoverVouchers(db, campaign, [105, 109]), [], 'repeating, or a non-candidate, issues nothing');
+  assert.deepEqual(await recoverVouchers(db, campaign, [110]), [110]);
+  assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM order_notifications').first()).n, 1, 'no address, no email queued');
   assert.equal((await issueVoucher(db, 105)).code, v105.code, 'settlement keeps the recovered voucher');
   assert.equal((await getVoucherForOrder(db, 100)).recovered, 0, 'campaign vouchers are not recovered ones');
 

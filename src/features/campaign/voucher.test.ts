@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { voucherView } from './voucher';
+import { voucherNote, voucherView } from './voucher';
 
 const row = {
   code: 'K7M4-9XWD',
@@ -20,6 +20,7 @@ describe('voucherView', () => {
       ],
       voided: false,
       imageUrl: 'https://x/pins.png',
+      note: null,
     });
   });
 
@@ -32,5 +33,20 @@ describe('voucherView', () => {
 
   it('survives broken JSON', () => {
     expect(voucherView({ ...row, level_name: 'x', entitlements: '{' }, 'it')).toMatchObject({ levelName: '', items: [] });
+  });
+});
+
+describe('voucherNote (company vouchers)', () => {
+  const texts = JSON.stringify({ it: { companyNote: 'Vi contatteremo.' }, en: { companyNote: ' We will contact you. ' } });
+  it('is for company vouchers only, in the donor language', () => {
+    expect(voucherNote('company', texts, 'en')).toBe('We will contact you.');
+    expect(voucherNote('company', texts, 'it')).toBe('Vi contatteremo.');
+    expect(voucherNote('individual', texts, 'it')).toBeNull();
+  });
+  it('falls back to any language, and survives bad or empty texts', () => {
+    expect(voucherNote('company', texts, 'fr')).toBe('Vi contatteremo.');
+    expect(voucherNote('company', '{"it":{"companyNote":"  "}}', 'it')).toBeNull();
+    expect(voucherNote('company', 'not json', 'it')).toBeNull();
+    expect(voucherNote('company', null, 'it')).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import {
   type QualifyingLine,
 } from './levels.ts';
 import { campaignPhase } from './window.ts';
+import { queueNotification } from '../email/outboxStore.ts';
 
 /**
  * Crowdfunding (R13) storage: campaigns, their levels, and the voucher an order
@@ -155,11 +156,11 @@ async function insertVoucher(
   source: 'level' | 'excess',
   qualifyingCents: number,
   recovered: boolean,
-): Promise<void> {
+): Promise<boolean> {
   const snap = await levelSnapshot(db, level.productId);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      await db
+      const result = await db
         .prepare(
           `INSERT INTO vouchers (code, order_id, campaign_id, level_product_id, audience, source,
                                  qualifying_cents, level_name, entitlements, recovered)
@@ -179,13 +180,14 @@ async function insertVoucher(
           recovered ? 1 : 0,
         )
         .run();
-      return;
+      return (result.meta?.changes ?? 0) > 0;
     } catch (err) {
       // Only a code collision is worth another draw.
       if (attempt < 4 && /UNIQUE/i.test(String((err as Error)?.message)) && /code/.test(String((err as Error)?.message))) continue;
       throw err;
     }
   }
+  return false;
 }
 
 /**
@@ -356,16 +358,20 @@ export async function listRecoveryCandidates(db: D1Database, campaign: CampaignR
 
 /**
  * Issue the recovered vouchers for the chosen orders, re-checked against the
- * candidates (a stale form never issues one that no longer qualifies). Safe to
- * repeat: an order with a voucher is no longer a candidate. Returns how many.
+ * candidates (a stale form never issues one that no longer qualifies), and
+ * queue each donor's voucher email (owner, 2026-12-11: everyone gets theirs).
+ * Safe to repeat: an order with a voucher is no longer a candidate, and the
+ * outbox row is keyed by order and kind. Returns the orders issued, for the
+ * caller to deliver their email now rather than at the next sweep.
  */
-export async function recoverVouchers(db: D1Database, campaign: CampaignRow, orderIds: readonly number[]): Promise<number> {
+export async function recoverVouchers(db: D1Database, campaign: CampaignRow, orderIds: readonly number[]): Promise<number[]> {
   const wanted = new Set(orderIds);
-  let issued = 0;
+  const issued: number[] = [];
   for (const c of await listRecoveryCandidates(db, campaign)) {
     if (!wanted.has(c.orderId)) continue;
-    await insertVoucher(db, c.orderId, campaign.id, c.level, 'excess', c.giftCents, true);
-    issued++;
+    if (!(await insertVoucher(db, c.orderId, campaign.id, c.level, 'excess', c.giftCents, true))) continue;
+    if (c.email) await queueNotification(db, c.orderId, 'campaign-voucher');
+    issued.push(c.orderId);
   }
   return issued;
 }
@@ -491,9 +497,12 @@ export async function loadOrderVoucher(db: D1Database, orderId: number) {
   if (!voucher) return null;
   const [deliveries, campaign] = await Promise.all([
     listVoucherDeliveries(db, voucher.id),
-    db.prepare('SELECT voucher_image_key FROM campaigns WHERE id = ?').bind(voucher.campaign_id).first<{ voucher_image_key: string | null }>(),
+    db
+      .prepare('SELECT voucher_image_key, texts FROM campaigns WHERE id = ?')
+      .bind(voucher.campaign_id)
+      .first<{ voucher_image_key: string | null; texts: string }>(),
   ]);
-  return { voucher, deliveries, imageKey: campaign?.voucher_image_key ?? null };
+  return { voucher, deliveries, imageKey: campaign?.voucher_image_key ?? null, texts: campaign?.texts ?? '{}' };
 }
 
 /** Every level product with its audience, for the one-level-per-order rule. */

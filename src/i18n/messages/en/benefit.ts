@@ -107,4 +107,6 @@ export const benefit = {
   'benefit.voucher.delivered': 'collected',
   'benefit.voucher.voided': 'This voucher is no longer valid: the donation was refunded.',
   'benefit.voucher.imageAlt': 'The donor pins',
+  'benefit.voucher.emailSubject': 'Your voucher from {store}',
+  'benefit.voucher.recoveredIntro': 'Thank you for donating before our campaign opened: your donation reaches one of its levels, so this voucher is yours too.',
 } satisfies Record<`benefit.${string}`, Message>;

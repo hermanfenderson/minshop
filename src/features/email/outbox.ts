@@ -24,7 +24,7 @@ import { getConfig } from '../../config';
 import { getSetting, setSetting, getStoreSettings, type StoreSettings } from '../settings/db';
 import { getOrder, listOrderItemsWithImages } from '../orders/db';
 import { getEmailProvider } from './index';
-import { orderConfirmationEmail, orderNotificationEmail, orderShippedEmail, packageShippedEmail } from './orderConfirmation';
+import { campaignVoucherEmail, orderConfirmationEmail, orderNotificationEmail, orderShippedEmail, packageShippedEmail } from './orderConfirmation';
 import { listPackages, loadPackableLines, packedQuantities, waitingLines } from '../fulfillment/packages';
 import { guestLinkReissueEmail } from './guestLinkReissue';
 import { guestOrderPath, getGuestAccess, sweepAbandonedGuestAccess } from '../orders/guestAccess.ts';
@@ -36,7 +36,7 @@ import { getUnpaidCheckout } from '../orders/unpaidCheckouts';
 import { paymentFailedCustomerEmail, paymentFailedOwnerEmail } from './paymentFailed';
 import { withMount } from '../../deployment';
 import { loadOrderVoucher } from '../campaign/db';
-import { voucherView, type VoucherView } from '../campaign/voucher';
+import { voucherNote, voucherView, type VoucherView } from '../campaign/voucher';
 import { mediaUrl } from '../media/url';
 
 /**
@@ -201,6 +201,23 @@ export async function deliverOrderNotifications(
           await orderLink(),
           customer.i18n,
         );
+        await emailer.send({ ...msg, idempotencyKey: `${kind}/${order.public_id ?? orderId}` });
+        await markSent(db, orderId, kind, attempts);
+        continue;
+      }
+
+      // Crowdfunding (R13): the voucher alone, for an order that got it after
+      // its receipt (a recovered earlier donation). Skipped when there is no
+      // address or the voucher is gone or void: never mail a dead code.
+      if (kind === 'campaign-voucher') {
+        const voucher = Boolean(order.email) && shouldSendCustomerOrderEmail(order.payment_method)
+          ? await orderVoucher(db, orderId, customer.locale, origin)
+          : null;
+        if (!voucher || voucher.voided) {
+          await markSkipped(db, orderId, kind, attempts);
+          continue;
+        }
+        const msg = campaignVoucherEmail(order, voucher, storeName, await orderLink(), customer.i18n);
         await emailer.send({ ...msg, idempotencyKey: `${kind}/${order.public_id ?? orderId}` });
         await markSent(db, orderId, kind, attempts);
         continue;
@@ -388,7 +405,7 @@ async function orderVoucher(db: D1Database, orderId: number, locale: string, ori
     const data = await loadOrderVoucher(db, orderId);
     if (!data) return null;
     const img = data.imageKey ? new URL(mediaUrl(data.imageKey, getConfig().images.baseUrl), origin).toString() : null;
-    return voucherView(data.voucher, locale, data.deliveries, img);
+    return voucherView(data.voucher, locale, data.deliveries, img, voucherNote(data.voucher.audience, data.texts, locale));
   } catch {
     return null;
   }

@@ -13,7 +13,7 @@ import { getReservationStatusSnapshot } from '../../features/orders/reservations
 import { pendingOrderState } from '../../features/orders/pendingState';
 import { listOrderReceipts } from '../../features/receipts';
 import { loadOrderVoucher } from '../../features/campaign/db';
-import { voucherView } from '../../features/campaign/voucher';
+import { voucherNote, voucherView } from '../../features/campaign/voucher';
 import { mediaUrl } from '../../features/media/url';
 import { listPackages, loadPackableLines, packedQuantities, waitingLines } from '../../features/fulfillment/packages';
 import { carrierName, trackingUrl } from '../../features/orders/tracking';
@@ -65,6 +65,7 @@ const voucher = voucherData
       Astro.locals.i18n.locale,
       voucherData.deliveries,
       voucherData.imageKey ? mediaUrl(voucherData.imageKey, getConfig().images.baseUrl) : null,
+      voucherNote(voucherData.voucher.audience, voucherData.texts, Astro.locals.i18n.locale),
     )
   : null;
 
@@ -260,6 +261,7 @@ const pageTitle = order
                       </ul>
                     </>
                   )}
+                  {voucher.note && <p class="mt-5 whitespace-pre-line text-sm" data-voucher-note>{voucher.note}</p>}
                 </>
               )}
             </div>

@@ -125,6 +125,7 @@ export function orderConfirmationEmail(
           t('benefit.voucher.intro', { level: showVoucher.levelName }),
           `${t('benefit.voucher.code')}: ${showVoucher.code}`,
           ...showVoucher.items.map((i) => `- ${i.text}`),
+          ...(showVoucher.note ? [``, showVoucher.note] : []),
         ]
       : []),
     ...(orderUrl ? [``, t('email.text.viewOrder', { url: orderUrl })] : []),
@@ -175,7 +176,10 @@ function voucherBlock(v: VoucherView, i18n: I18n): string {
         .map((i) => `<li>${escapeHtml(i.text)}</li>`)
         .join('')}</ul>`
     : '';
-  return `<div style="margin:28px 0 0;padding:20px;border:1px solid ${PALETTE.line};border-radius:8px;">${img}<p style="margin:0;font-size:18px;font-weight:bold;">${escapeHtml(t('benefit.voucher.heading'))}</p><p style="margin:6px 0 0;font-size:14px;">${escapeHtml(t('benefit.voucher.intro', { level: v.levelName }))}</p>${emailLabel(t('benefit.voucher.code'))}<p style="margin:0;font-family:Menlo,Consolas,monospace;font-size:26px;letter-spacing:4px;font-weight:bold;">${escapeHtml(v.code)}</p>${items}</div>`;
+  const note = v.note
+    ? `<p style="margin:16px 0 0;font-size:14px;line-height:1.6;white-space:pre-line;">${escapeHtml(v.note)}</p>`
+    : '';
+  return `<div style="margin:28px 0 0;padding:20px;border:1px solid ${PALETTE.line};border-radius:8px;">${img}<p style="margin:0;font-size:18px;font-weight:bold;">${escapeHtml(t('benefit.voucher.heading'))}</p><p style="margin:6px 0 0;font-size:14px;">${escapeHtml(t('benefit.voucher.intro', { level: v.levelName }))}</p>${emailLabel(t('benefit.voucher.code'))}<p style="margin:0;font-family:Menlo,Consolas,monospace;font-size:26px;letter-spacing:4px;font-weight:bold;">${escapeHtml(v.code)}</p>${items}${note}</div>`;
 }
 
 export function orderNotificationEmail(
@@ -495,6 +499,43 @@ export function orderRefundedEmail(
     subject: full
       ? t('email.refunded.subjectFull', { store: storeName, num })
       : t('email.refunded.subjectPartial', { store: storeName, num }),
+    html,
+    text,
+  };
+}
+
+/**
+ * Crowdfunding (R13): the voucher on its own, for an order that earned it after
+ * its receipt went out: a free donation made before the campaign opened,
+ * recovered by the admin (owner, 2026-12-10/11: everyone gets theirs).
+ */
+export function campaignVoucherEmail(
+  order: Order,
+  voucher: VoucherView,
+  storeName: string,
+  guestOrderUrl: string | null,
+  i18n: I18n = enI18n,
+): EmailMessage {
+  const { t } = i18n;
+  const text = [
+    t('benefit.voucher.recoveredIntro'),
+    ``,
+    t('benefit.voucher.intro', { level: voucher.levelName }),
+    `${t('benefit.voucher.code')}: ${voucher.code}`,
+    ...voucher.items.map((i) => `- ${i.text}`),
+    ...(voucher.note ? [``, voucher.note] : []),
+    ...(guestOrderUrl ? [``, t('email.text.viewOrder', { url: guestOrderUrl })] : []),
+  ].join('\n');
+  const html = emailShell({
+    storeName,
+    heading: t('benefit.voucher.heading'),
+    subheading: escapeHtml(t('benefit.voucher.recoveredIntro')),
+    body: voucherBlock(voucher, i18n) + (guestOrderUrl ? emailButton(guestOrderUrl, t('email.button.viewOrder')) : ''),
+    footer: t('email.confirmation.footer'),
+  });
+  return {
+    to: order.email!,
+    subject: t('benefit.voucher.emailSubject', { store: storeName }),
     html,
     text,
   };
