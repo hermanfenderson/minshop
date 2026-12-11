@@ -55,15 +55,28 @@ export interface ProductInput extends ProductFields {
 }
 
 /** A page of active products for the storefront, newest first. */
+/**
+ * Crowdfunding (R13): a campaign level is sold through its campaign's page, not
+ * listed among the perks, the way the free donation has its own place. Its
+ * product page, the cart and the APIs still know it.
+ */
+export const NOT_A_CAMPAIGN_LEVEL = 'id NOT IN (SELECT product_id FROM campaign_levels)';
+
+export interface ListOptions {
+  /** Leave out campaign levels (the storefront catalog). */
+  browsable?: boolean;
+}
+
 export async function listProducts(
   db: D1Database,
   limit: number,
   offset = 0,
   orderBy = 'created_at DESC',
+  opts: ListOptions = {},
 ): Promise<Product[]> {
   const { results } = await db
     .prepare(
-      `SELECT * FROM products WHERE active = 1 ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+      `SELECT * FROM products WHERE active = 1${opts.browsable ? ` AND ${NOT_A_CAMPAIGN_LEVEL}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
     )
     .bind(limit, offset)
     .all<Product>();
@@ -71,9 +84,9 @@ export async function listProducts(
 }
 
 /** Total active products (for pagination). */
-export async function countProducts(db: D1Database): Promise<number> {
+export async function countProducts(db: D1Database, opts: ListOptions = {}): Promise<number> {
   const row = await db
-    .prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1')
+    .prepare(`SELECT COUNT(*) AS n FROM products WHERE active = 1${opts.browsable ? ` AND ${NOT_A_CAMPAIGN_LEVEL}` : ''}`)
     .first<{ n: number }>();
   return row?.n ?? 0;
 }

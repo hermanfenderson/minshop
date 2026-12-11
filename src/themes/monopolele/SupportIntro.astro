@@ -10,6 +10,7 @@
  * the visitor scrolls to it, and no cookie until they press play.
  */
 import { storefrontI18n, type I18n } from '../../features/storefront/controls/i18n';
+import type { CatalogCampaignModel } from '../../features/storefront/models';
 
 interface Props {
   i18n?: I18n;
@@ -17,9 +18,11 @@ interface Props {
   perksAnchor: string;
   /** The freewill donation's product page (slug gratitude); no button without it. */
   gratitudeHref: string | null;
+  /** The campaign open now (R13): its card leads to the campaign page on the website. */
+  campaign?: CatalogCampaignModel | null;
 }
 
-const { perksAnchor, gratitudeHref } = Astro.props;
+const { perksAnchor, gratitudeHref, campaign } = Astro.props;
 const { locale } = storefrontI18n(Astro.props.i18n);
 // Associazione Voltare Pagina ETS, which runs the festival: the code to write
 // in the 5×1000 box of an Italian tax return.
@@ -50,6 +53,12 @@ const copy = {
       },
     ],
     taxCode: 'Tax code',
+    campaignKicker: 'Right now',
+    campaignBody: 'This is the moment to help the festival cover its costs directly: join the campaign with one of its levels. Every level comes with the donor pin, to collect at the festival.',
+    campaignCta: 'Join the campaign',
+    raised: 'raised',
+    donors: (n: number) => (n === 1 ? '1 donor' : `${n} donors`),
+    days: (n: number) => (n === 1 ? '1 day left' : `${n} days left`),
     deductible: 'Donations are tax-deductible in Italy: a 30% tax credit (up to €30,000 a year) or a deduction of up to 10% of total income.',
   },
   it: {
@@ -75,6 +84,12 @@ const copy = {
       },
     ],
     taxCode: 'Codice fiscale',
+    campaignKicker: 'Adesso',
+    campaignBody: 'Questo è il momento di aiutare il festival a coprire direttamente i suoi costi: aderisci alla campagna con uno dei suoi livelli. Ogni livello dà diritto alla spilletta da donatore, da ritirare al festival.',
+    campaignCta: 'Aderisci alla campagna',
+    raised: 'raccolti',
+    donors: (n: number) => (n === 1 ? '1 donatore' : `${n} donatori`),
+    days: (n: number) => (n === 1 ? 'manca 1 giorno' : `mancano ${n} giorni`),
     deductible: 'Per chi paga le tasse in Italia le donazioni sono detraibili al 30% (fino a 30.000 € l’anno) o deducibili fino al 10% del reddito complessivo.',
   },
 }[locale === 'it' ? 'it' : 'en'];
@@ -82,6 +97,22 @@ const [five, gift, perk] = copy.ways;
 ---
 
 <section class="mono-support mb-14">
+  {campaign && (
+    <div class="mb-10 rounded-xl border border-brand bg-surface p-6 sm:p-8" data-campaign-card>
+      <p class="text-xs font-semibold uppercase tracking-[0.14em] text-accent">{copy.campaignKicker}</p>
+      <h2 class="mt-2 font-serif text-3xl">{campaign.name}</h2>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed text-muted">{copy.campaignBody}</p>
+      <div class="mt-5 flex flex-wrap items-center gap-x-8 gap-y-4">
+        <p class="text-sm text-muted">
+          <span class="font-serif text-2xl text-ink">{campaign.raised}</span>{` ${copy.raised} · ${copy.donors(campaign.donors)} · ${copy.days(campaign.daysLeft)}`}
+        </p>
+        <a
+          href={campaign.href}
+          class="inline-flex items-center rounded-full bg-brand px-6 py-3 text-xs font-bold uppercase tracking-widest text-on-brand hover:bg-brand-hover"
+        >{copy.campaignCta}</a>
+      </div>
+    </div>
+  )}
   <div class="grid items-center gap-8 lg:grid-cols-[1fr_1.1fr]">
     <p class="text-lg leading-relaxed text-ink sm:text-xl">{copy.lead}</p>
     <div class="aspect-video overflow-hidden rounded-xl border border-line bg-surface">

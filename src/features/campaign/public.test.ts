@@ -25,8 +25,8 @@ const input = (over: Partial<CampaignJsonInput> = {}): CampaignJsonInput => ({
     goal_public: 0,
     video_url: 'https://www.youtube-nocookie.com/embed/x',
     texts: JSON.stringify({
-      en: { name: 'Campaign 2027', intro: 'Why', funds: 'Where', invite: 'checkout only', companyNote: 'private' },
-      it: { name: 'Campagna 2027', intro: '  ' },
+      en: { name: 'Campaign 2027', intro: 'Why', funds: 'Where', invite: 'checkout only', companyNote: 'private', pageUrl: 'https://monopolele.com/2027/campaign/' },
+      it: { name: 'Campagna 2027', intro: '  ', pageUrl: 'https://monopolele.com/it/2027/campaign/' },
     }),
     milestones: JSON.stringify([{ amountCents: 5000, text: { en: 'Sound', it: 'Audio' } }]),
   },
@@ -43,7 +43,6 @@ const input = (over: Partial<CampaignJsonInput> = {}): CampaignJsonInput => ({
   ]),
   facts: [fact(), fact({ levelProductId: 20, audience: 'company', qualifyingCents: 25000, orderTotalCents: 25000, wallName: 'ACME' })],
   sourceLocale: 'en',
-  pageUrl: 'https://shop.example/support/campaign-2027/',
   now: new Date('2027-01-10T10:00:00Z'),
   ...over,
 });
@@ -74,6 +73,7 @@ describe('campaignJson', () => {
     const json = campaignJson(input())!;
     expect(json.name).toEqual({ en: 'Campaign 2027', it: 'Campagna 2027' });
     expect(json.intro).toEqual({ en: 'Why' });
+    expect(json.pageUrl).toEqual({ en: 'https://monopolele.com/2027/campaign/', it: 'https://monopolele.com/it/2027/campaign/' });
     expect(JSON.stringify(json)).not.toContain('checkout only');
     expect(JSON.stringify(json)).not.toContain('private');
     expect(json.goal).toBeNull();

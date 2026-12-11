@@ -143,6 +143,19 @@ export interface CatalogPageModel {
   products: ProductCardModel[];
   sort: StorefrontSortModel;
   pagination: StorefrontPaginationModel;
+  /** Crowdfunding (R13): the campaign open now, when it has a page to send
+   *  people to. Its levels are not listed among the products. */
+  campaign?: CatalogCampaignModel | null;
+}
+
+export interface CatalogCampaignModel {
+  name: string;
+  /** The campaign's page (on the website), in the visitor's language. */
+  href: string;
+  /** Total raised, formatted. */
+  raised: string;
+  donors: number;
+  daysLeft: number;
 }
 
 /**

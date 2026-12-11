@@ -19,7 +19,6 @@ export const GET: APIRoute = async ({ params, locals }) => {
   const json = campaign
     ? await loadCampaignJson(env.DB, campaign, {
         sourceLocale: languageSettings(locals.settings).contentSourceLocale,
-        pageUrl: locals.urls.absolute(`/${campaign.slug}/`),
       })
     : null;
   if (!json) return catalogJson({ error: 'Not found' }, 404);

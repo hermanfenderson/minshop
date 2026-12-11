@@ -30,7 +30,8 @@ export interface CampaignJson {
   intro: Texts;
   funds: Texts;
   videoUrl: string | null;
-  pageUrl: string | null;
+  /** The campaign's page on the website, per language (set in the admin). */
+  pageUrl: Texts;
   raisedCents: number;
   donors: number;
   /** Only when the admin made the goal public. */
@@ -62,15 +63,14 @@ export interface CampaignJsonInput {
   facts: readonly CampaignVoucherFact[];
   /** The language product names are written in (the store's default). */
   sourceLocale: string;
-  pageUrl: string | null;
   now: Date;
 }
 
-const PUBLIC_TEXTS = ['name', 'intro', 'funds'] as const;
+const PUBLIC_TEXTS = ['name', 'intro', 'funds', 'pageUrl'] as const;
 
 /** {locale: {name, intro, ...}} → {name: {locale: text}, ...}, empty texts left out. */
 function textsByKey(json: string): Record<(typeof PUBLIC_TEXTS)[number], Texts> {
-  const out = { name: {}, intro: {}, funds: {} } as Record<(typeof PUBLIC_TEXTS)[number], Texts>;
+  const out = { name: {}, intro: {}, funds: {}, pageUrl: {} } as Record<(typeof PUBLIC_TEXTS)[number], Texts>;
   let parsed: Record<string, Record<string, unknown>> = {};
   try {
     parsed = JSON.parse(json || '{}') ?? {};
@@ -132,7 +132,7 @@ export function campaignJson(input: CampaignJsonInput): CampaignJson | null {
     intro: texts.intro,
     funds: texts.funds,
     videoUrl: campaign.video_url,
-    pageUrl: input.pageUrl,
+    pageUrl: texts.pageUrl,
     raisedCents: totals.raisedCents,
     donors: totals.donors,
     goal: percent !== null && campaign.goal_cents ? { cents: campaign.goal_cents, percent } : null,

@@ -2,7 +2,11 @@ import { loadTranslations } from '../translations/db';
 import { translatedAll } from '../translations/content';
 import { rootHref, type Href } from '../../i18n/urls';
 import type { D1Database } from '@cloudflare/workers-types';
+import { formatPrice } from '../../config';
 import { listProducts, countProducts } from '../products/db';
+import { campaignVoucherFacts, getOpenCampaign } from '../campaign/db';
+import { campaignTotals } from '../campaign/stats';
+import { daysLeft } from '../campaign/window';
 import { listCategories, childrenOf } from '../categories/db';
 import { orderByClause, parseStoreSortQuery, storeSorts } from '../products/sort';
 import { MAX_PUBLIC_PAGE, paginate, queryHref } from '../../pagination';
@@ -12,6 +16,7 @@ import { enI18n, type I18n } from '../../i18n/translator.ts';
 import { buildProductCard } from './productCard';
 import type {
   CatalogPageModel,
+  CatalogCampaignModel,
   StorefrontPaginationItem,
   StorefrontPaginationModel,
   StorefrontSortModel,
@@ -144,15 +149,21 @@ export async function loadCatalogPage(
   );
   const order = orderByClause(sort, dir);
 
-  const [total, categories] = await Promise.all([countProducts(db), listCategories(db)]);
+  const [total, categories, campaignCategories] = await Promise.all([
+    countProducts(db, { browsable: true }),
+    listCategories(db),
+    db.prepare('SELECT category_id FROM campaigns').all<{ category_id: number }>(),
+  ]);
+  // A campaign's category holds its levels: not a shelf of the catalog.
+  const hidden = new Set((campaignCategories.results ?? []).map((r) => r.category_id));
   const { page, offset, totalPages } = paginate(
     options.searchParams,
     total,
     PAGE_SIZE,
     MAX_PUBLIC_PAGE,
   );
-  const sourceProducts = await listProducts(db, PAGE_SIZE, offset, order);
-  const topCategories = childrenOf(categories, null);
+  const sourceProducts = await listProducts(db, PAGE_SIZE, offset, order, { browsable: true });
+  const topCategories = childrenOf(categories, null).filter((c) => !hidden.has(c.id));
   const tr = await loadTranslations(db, options.contentLocale ?? null, {
     product: sourceProducts.map((p) => p.id),
     category: topCategories.map((c) => c.id),
@@ -165,6 +176,7 @@ export async function loadCatalogPage(
   );
 
   return {
+    campaign: page === 1 ? await catalogCampaign(db, options) : null,
     eyebrow: options.eyebrow,
     heading: options.heading,
     categories: translatedAll(tr, 'category', topCategories).map((category) => ({
@@ -187,4 +199,34 @@ export async function loadCatalogPage(
     sort: buildSortModel(options.base, sort, dir, options.i18n),
     pagination: buildPaginationModel(options.base, page, totalPages, sort, dir),
   };
+}
+
+/**
+ * Crowdfunding (R13): the open campaign's card on the catalog's first page,
+ * when it has a page on the website to send people to. A failure only drops
+ * the card: the catalog never depends on the campaign.
+ */
+async function catalogCampaign(db: D1Database, options: CatalogPageOptions): Promise<CatalogCampaignModel | null> {
+  try {
+    const campaign = await getOpenCampaign(db);
+    if (!campaign) return null;
+    const texts = JSON.parse(campaign.texts || '{}') as Record<string, Record<string, string> | undefined>;
+    const locale = options.i18n?.locale ?? 'en';
+    const pick = (key: string) =>
+      texts[locale]?.[key]?.trim() || Object.values(texts).map((t) => t?.[key]?.trim()).find(Boolean) || null;
+    const href = pick('pageUrl');
+    const name = pick('name');
+    if (!href || !name) return null;
+    const totals = campaignTotals(await campaignVoucherFacts(db, campaign.id));
+    return {
+      name,
+      href,
+      raised: formatPrice(totals.raisedCents, options.currency, options.i18n?.intl),
+      donors: totals.donors,
+      daysLeft: daysLeft(campaign.ends_at),
+    };
+  } catch (err) {
+    console.error('Catalog campaign card failed:', err);
+    return null;
+  }
 }

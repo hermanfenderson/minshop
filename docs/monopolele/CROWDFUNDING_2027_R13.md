@@ -192,6 +192,31 @@ the desk like any other, but **do not count** towards the total or the donor
 count, are **not on the wall** (nobody opted in) and **send no email**: a
 message to those donors is a separate decision for Mauro.
 
+### 9b. The campaign page lives on the website (Mauro, 2026-12-11)
+
+Like Gratitude, the levels are products only to take the payment. **They are
+never listed in the shop**: the catalog, its category links and the related
+products leave out campaign levels and the campaign's category. Their product
+pages, the cart and the APIs still know them. The shop keeps only:
+
+- level products, cart and checkout (one level per order), vouchers and emails;
+- the public JSON (counter, wall, texts);
+- on `/support/`, while the campaign is open, a card with the small counter and
+  a button to the campaign page. The page's address is set per language in
+  Admin → Campaign («Campaign page on the website»), and is also in the JSON
+  as `pageUrl`.
+
+**The campaign page is in `monopolele-web`** at `/2027/campaign/` and
+`/it/2027/campaign/`. It reads the JSON server-side with a short cache and
+shows why, the video, the counter, the milestones, the wall and the way to
+join. The site is free to present joining as a **wizard** (Mauro,
+2026-12-11): person or company, then the level, nudging towards the higher
+ones. It ends on the level's product page or adds the level to the cart; the
+shop is on the same origin (`/support/`), so a form POST from the site to the
+cart is allowed. At archiving, the same page reads the frozen JSON instead and
+loses the buttons (section 10). This replaces the shop page `/support/<slug>/`
+of section 6.
+
 ### 10. Archiving the edition (Mauro, 2026-12-11)
 
 The campaign page in the shop is dynamic (Astro SSR on the shop Worker, D1).

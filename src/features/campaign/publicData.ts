@@ -7,7 +7,7 @@ import { campaignJson, type CampaignJson } from './public.ts';
 export async function loadCampaignJson(
   db: D1Database,
   campaign: CampaignRow,
-  opts: { sourceLocale: string; pageUrl: string | null; now?: Date },
+  opts: { sourceLocale: string; now?: Date },
 ): Promise<CampaignJson | null> {
   const levels = await getCampaignLevels(db, campaign);
   const [facts, levelNames] = await Promise.all([
@@ -21,7 +21,6 @@ export async function loadCampaignJson(
     levelNames,
     facts,
     sourceLocale: opts.sourceLocale,
-    pageUrl: opts.pageUrl,
     now: opts.now ?? new Date(),
   });
 }

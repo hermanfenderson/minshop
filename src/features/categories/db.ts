@@ -184,7 +184,8 @@ export async function categoriesForProducts(
   return byProduct;
 }
 
-/** Active products sharing a category with the given product (excludes itself). */
+/** Active products sharing a category with the given product (excludes itself
+ *  and campaign levels, which are never suggested as perks). */
 export async function relatedProducts(
   db: D1Database,
   productId: number,
@@ -198,6 +199,7 @@ export async function relatedProducts(
                 SELECT category_id FROM product_categories WHERE product_id = ?1
               )
           AND p.id != ?1 AND p.active = 1
+          AND p.id NOT IN (SELECT product_id FROM campaign_levels)
         ORDER BY p.created_at DESC
         LIMIT ?2`,
     )
@@ -227,6 +229,7 @@ export async function productsInSharedCategories(
               )
           AND p.id NOT IN (${ph})
           AND p.active = 1
+          AND p.id NOT IN (SELECT product_id FROM campaign_levels)
         ORDER BY p.created_at DESC
         LIMIT ?`,
     )

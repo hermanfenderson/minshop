@@ -46,6 +46,7 @@ const langs = languageSettings(Astro.locals.settings);
 const locales = langs.enabledLocales;
 const TEXT_FIELDS = [
   { key: 'name', label: 'Campaign name', rows: 1 },
+  { key: 'pageUrl', label: 'Campaign page on the website (https://…)', rows: 1 },
   { key: 'intro', label: 'Why (intro on the campaign page)', rows: 4 },
   { key: 'funds', label: 'Where the money goes', rows: 3 },
   { key: 'invite', label: 'Checkout invite (the modal: a few lines)', rows: 3 },
@@ -85,6 +86,8 @@ if (Astro.request.method === 'POST') {
     else if (bad.length) error = `These milestone lines were not understood: ${bad.join(' / ')}`;
     else if (video && !/^https:\/\/(www\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)\//.test(video)) error = 'The video must be a YouTube link.';
     else if (campaigns.some((c) => c.slug === slug && c.id !== id)) error = 'Another campaign already uses that slug.';
+    else if (locales.some((code) => get(`text:pageUrl:${code}`) && !/^https:\/\/[^\s]+$/.test(get(`text:pageUrl:${code}`))))
+      error = 'The campaign page must be an https:// address.';
     if (!error) {
       const texts: Record<string, Record<string, string>> = {};
       for (const code of locales) {
