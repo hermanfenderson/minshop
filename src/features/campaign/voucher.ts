@@ -13,10 +13,12 @@ export interface VoucherView {
   imageUrl: string | null;
   /** For company vouchers: what happens next (campaign text `companyNote`). */
   note: string | null;
+  /** A company's voucher: the thank-you list speaks to «you» plural (vi, not ti). */
+  company: boolean;
 }
 
 export function voucherView(
-  row: { code: string; level_name: string; entitlements: string; voided_at: string | null },
+  row: { code: string; level_name: string; entitlements: string; voided_at: string | null; audience?: string },
   locale: string,
   deliveries: ReadonlyArray<{ item: number; delivered_at: string }> = [],
   imageUrl: string | null = null,
@@ -31,6 +33,7 @@ export function voucherView(
     voided: Boolean(row.voided_at),
     imageUrl,
     note: note || null,
+    company: row.audience === 'company',
   };
 }
 

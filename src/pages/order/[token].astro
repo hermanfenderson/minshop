@@ -250,7 +250,7 @@ const pageTitle = order
                   <p class="mt-1 select-all font-mono text-3xl tracking-[0.2em] text-brand" data-voucher-code>{voucher.code}</p>
                   {voucher.items.length > 0 && (
                     <>
-                      <p class="mt-5 text-xs uppercase tracking-widest text-faint">{t('benefit.voucher.gives')}</p>
+                      <p class="mt-5 text-xs uppercase tracking-widest text-faint">{t(voucher.company ? 'benefit.voucher.givesCompany' : 'benefit.voucher.gives')}</p>
                       <ul class="mt-2 space-y-1 text-sm">
                         {voucher.items.map((item) => (
                           <li class:list={['flex gap-2', item.deliveredAt && 'text-muted line-through']}>

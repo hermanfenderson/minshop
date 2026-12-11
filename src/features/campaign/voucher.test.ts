@@ -21,6 +21,7 @@ describe('voucherView', () => {
       voided: false,
       imageUrl: 'https://x/pins.png',
       note: null,
+      company: false,
     });
   });
 
@@ -33,6 +34,8 @@ describe('voucherView', () => {
 
   it('survives broken JSON', () => {
     expect(voucherView({ ...row, level_name: 'x', entitlements: '{' }, 'it')).toMatchObject({ levelName: '', items: [] });
+    // A company's voucher thanks «you» plural.
+    expect(voucherView({ ...row, audience: 'company' }, 'it').company).toBe(true);
   });
 });
 

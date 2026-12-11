@@ -80,6 +80,7 @@ describe('orderConfirmationEmail voucher (R13)', () => {
     voided: false,
     imageUrl: 'https://shop.example/images/v.png',
     note: null as string | null,
+    company: false,
   };
   const send = (v: typeof voucher | null) =>
     orderConfirmationEmail(order(), [], 'https://shop.example', 'Shop', 'original', null, undefined, v);
@@ -98,7 +99,7 @@ describe('orderConfirmationEmail voucher (R13)', () => {
   });
 
   it("adds a company voucher's note, escaped", () => {
-    const msg = send({ ...voucher, note: 'We will contact you <soon> for the window sticker.' });
+    const msg = send({ ...voucher, company: true, note: 'We will contact you <soon> for the window sticker.' });
     expect(msg.text).toContain('We will contact you <soon> for the window sticker.');
     expect(msg.html).toContain('We will contact you &lt;soon&gt; for the window sticker.');
     expect(send(voucher).html).not.toContain('white-space:pre-line');

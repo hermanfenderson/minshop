@@ -172,7 +172,7 @@ function voucherBlock(v: VoucherView, i18n: I18n): string {
     ? `<img src="${escapeHtml(v.imageUrl)}" width="520" alt="${escapeHtml(t('benefit.voucher.imageAlt'))}" style="display:block;width:100%;max-width:520px;height:auto;border-radius:6px;margin:0 0 16px;" />`
     : '';
   const items = v.items.length
-    ? `${emailLabel(t('benefit.voucher.gives'))}<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6;">${v.items
+    ? `${emailLabel(t(v.company ? 'benefit.voucher.givesCompany' : 'benefit.voucher.gives'))}<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6;">${v.items
         .map((i) => `<li>${escapeHtml(i.text)}</li>`)
         .join('')}</ul>`
     : '';
