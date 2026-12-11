@@ -41,6 +41,10 @@ const input = (over: Partial<CampaignJsonInput> = {}): CampaignJsonInput => ({
     [11, { '*': 'Supporter' }],
     [20, { '*': 'Friend company', it: 'Azienda amica' }],
   ]),
+  offers: new Map<number, { publicId: string | null; slug: string; available: boolean; gives: Record<string, string[]> }>([
+    [10, { publicId: 'prod_friend00001', slug: 'friend', available: true, gives: { en: ['Donor pin'], it: ['Spilletta'] } }],
+    [11, { publicId: 'prod_support0001', slug: 'supporter', available: false, gives: {} }],
+  ]),
   facts: [fact(), fact({ levelProductId: 20, audience: 'company', qualifyingCents: 25000, orderTotalCents: 25000, wallName: 'ACME' })],
   sourceLocale: 'en',
   now: new Date('2027-01-10T10:00:00Z'),
@@ -65,6 +69,9 @@ describe('campaignJson', () => {
       ['individual', 10000, { en: 'Supporter' }],
       ['company', 25000, { en: 'Friend company', it: 'Azienda amica' }],
     ]);
+    expect(json.levels[0]).toMatchObject({ productId: 'prod_friend00001', slug: 'friend', available: true, gives: { it: ['Spilletta'] } });
+    expect(json.levels[1].available).toBe(false); // inactive product
+    expect(json.levels[2]).toMatchObject({ productId: null, available: false }); // no offer known
     expect(json.wall.individuals).toEqual([{ thresholdCents: 3000, level: { en: 'Friend', it: 'Amico' }, names: ['Ada L'] }]);
     expect(json.wall.companies[0].names).toEqual(['ACME']);
   });
@@ -88,5 +95,6 @@ describe('campaignJson', () => {
     expect(json.daysLeft).toBe(0);
     expect(json.raisedCents).toBe(28000);
     expect(json.wall.individuals[0].names).toEqual(['Ada L']);
+    expect(json.levels.some((l) => l.available)).toBe(false);
   });
 });

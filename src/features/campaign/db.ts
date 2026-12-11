@@ -591,6 +591,40 @@ export async function levelNameMaps(db: D1Database, productIds: readonly number[
   return out;
 }
 
+/** What the site needs to offer a level: its public id, slug, whether it can be
+ *  bought now, and what it gives per locale (the voucher's list). */
+export interface LevelOffer {
+  publicId: string | null;
+  slug: string;
+  available: boolean;
+  gives: Localized<string[]>;
+}
+
+export async function levelOffers(db: D1Database, productIds: readonly number[]): Promise<Map<number, LevelOffer>> {
+  const out = new Map<number, LevelOffer>();
+  if (productIds.length === 0) return out;
+  const marks = productIds.map(() => '?').join(', ');
+  const { results } = await db
+    .prepare(
+      `SELECT p.id, p.public_id, p.slug, p.active, cl.entitlements
+         FROM products p LEFT JOIN campaign_levels cl ON cl.product_id = p.id
+        WHERE p.id IN (${marks})`,
+    )
+    .bind(...productIds)
+    .all<{ id: number; public_id: string | null; slug: string; active: number; entitlements: string | null }>();
+  for (const r of results ?? []) {
+    let gives: Localized<string[]> = {};
+    try {
+      const parsed = JSON.parse(r.entitlements || '{}');
+      if (parsed && typeof parsed === 'object') gives = parsed;
+    } catch {
+      /* none */
+    }
+    out.set(r.id, { publicId: r.public_id, slug: r.slug, available: r.active === 1, gives });
+  }
+  return out;
+}
+
 /** Take a voucher's name off the wall, or put it back. */
 export async function setWallHidden(db: D1Database, voucherId: number, hidden: boolean): Promise<void> {
   await db.prepare('UPDATE vouchers SET wall_hidden = ? WHERE id = ?').bind(hidden ? 1 : 0, voucherId).run();

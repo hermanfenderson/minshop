@@ -37,7 +37,18 @@ export interface CampaignJson {
   /** Only when the admin made the goal public. */
   goal: { cents: number; percent: number } | null;
   milestones: Array<{ amountCents: number; text: Texts; reached: boolean }>;
-  levels: Array<{ audience: Audience; thresholdCents: number; name: Texts }>;
+  /** Lowest first, persons before companies. `productId` is the shop's public
+   *  product id (what the cart takes), `slug` its product page; `gives` is the
+   *  voucher's list per locale. */
+  levels: Array<{
+    audience: Audience;
+    thresholdCents: number;
+    name: Texts;
+    productId: string | null;
+    slug: string | null;
+    available: boolean;
+    gives: Record<string, string[]>;
+  }>;
   wall: {
     individuals: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
     companies: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
@@ -60,6 +71,8 @@ export interface CampaignJsonInput {
   levels: readonly CampaignLevel[];
   /** Level product → its name per locale ("*" = the source-language name). */
   levelNames: ReadonlyMap<number, Record<string, string>>;
+  /** Level product → how the site offers it (from the shop's catalog). */
+  offers?: ReadonlyMap<number, { publicId: string | null; slug: string; available: boolean; gives: Record<string, string[]> }>;
   facts: readonly CampaignVoucherFact[];
   /** The language product names are written in (the store's default). */
   sourceLocale: string;
@@ -143,7 +156,19 @@ export function campaignJson(input: CampaignJsonInput): CampaignJson | null {
     })),
     levels: [...input.levels]
       .sort((a, b) => (a.audience === b.audience ? a.thresholdCents - b.thresholdCents : a.audience === 'individual' ? -1 : 1))
-      .map((l) => ({ audience: l.audience, thresholdCents: l.thresholdCents, name: levelTexts(input.levelNames.get(l.productId), input.sourceLocale) })),
+      .map((l) => {
+        const offer = input.offers?.get(l.productId);
+        return {
+          audience: l.audience,
+          thresholdCents: l.thresholdCents,
+          name: levelTexts(input.levelNames.get(l.productId), input.sourceLocale),
+          productId: offer?.publicId ?? null,
+          slug: offer?.slug ?? null,
+          // Once closed nothing is for sale: the archive's copy offers nothing.
+          available: phase === 'open' && Boolean(offer?.available && offer.publicId),
+          gives: offer?.gives ?? {},
+        };
+      }),
     wall: { individuals: wall.individuals.map(tier), companies: wall.companies.map(tier) },
     generatedAt: now.toISOString(),
   };
