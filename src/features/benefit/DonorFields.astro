@@ -102,6 +102,25 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
     <input type="checkbox" name={F.listed} checked={draft[F.listed] === 'on'} class="h-4 w-4 accent-brand" data-donor-listed />
     {t('benefit.donor.listed')}
   </label>
+  <!-- Companies only: the festival map of supporters (R13, Mauro 2026-12-12). -->
+  <fieldset class="space-y-3" data-donor-map>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name={F.mapped} checked={draft[F.mapped] === 'on'} class="h-4 w-4 accent-brand" data-donor-mapped />
+      {t('benefit.donor.mapped')}
+    </label>
+    <p class="text-xs text-muted">{t('benefit.donor.mappedHint')}</p>
+    <div class="grid grid-cols-2 gap-3" data-donor-place>
+      <label class={`${label} col-span-2`}>
+        {t('benefit.donor.placeAddress')}
+        <input name={F.placeAddress} value={draft[F.placeAddress] ?? ''} class={input} />
+        <span class="mt-1 block text-xs normal-case tracking-normal text-faint">{t('benefit.donor.placeAddressHint')}</span>
+      </label>
+      <label class={`${label} col-span-2`}>
+        {t('benefit.donor.website')}
+        <input name={F.website} value={draft[F.website] ?? ''} inputmode="url" autocomplete="url" class={input} />
+      </label>
+    </div>
+  </fieldset>
   <label class={label} data-donor-display>
     {t('benefit.donor.displayName')}
     <input name={F.displayName} value={draft[F.displayName] ?? ''} class={input} data-donor-display-name />
@@ -129,6 +148,11 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
       if (tax) tax.required = !isCompany && country.value === 'IT';
       // The name matters only to someone who asked to be listed; a company is listed by its name.
       if (display) display.hidden = isCompany || !listed?.checked;
+      // The map is for companies; its place fields only once they asked for it.
+      const map = box.querySelector('[data-donor-map]');
+      if (map) map.hidden = map.disabled = !isCompany;
+      const place = box.querySelector('[data-donor-place]');
+      if (place) place.hidden = !isCompany || !box.querySelector('[data-donor-mapped]')?.checked;
       // The name the server falls back to, shown as the field's hint.
       const shown = box.querySelector('[data-donor-display-name]');
       if (shown) shown.placeholder = [...person.querySelectorAll('[autocomplete="given-name"], [autocomplete="family-name"]')].map((el) => el.value.trim()).filter(Boolean).join(' ');

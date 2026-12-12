@@ -42,6 +42,11 @@ export const benefit = {
   'benefit.donor.listed': 'Inseriscimi nella lista pubblica dei sostenitori',
   'benefit.donor.displayName': 'Nome con cui comparire',
   'benefit.donor.displayNameHint': 'Se lo lasci vuoto comparirai con nome e cognome.',
+  'benefit.donor.mapped': 'Mostrate la nostra attività sulla mappa del festival',
+  'benefit.donor.mappedHint': 'Chi viene a Monopolele potrà trovarvi sulla mappa delle aziende che hanno sostenuto il festival. La posizione la controlliamo noi prima di pubblicarla.',
+  'benefit.donor.placeAddress': 'Indirizzo dell’attività',
+  'benefit.donor.placeAddressHint': 'La sede da visitare (bottega, studio, ufficio), se è diversa dall’indirizzo qui sopra.',
+  'benefit.donor.website': 'Sito web (facoltativo)',
   'benefit.donor.error': 'Controlla i dati per la ricevuta: {fields}.',
 
   'benefit.error.method': 'Le donazioni si pagano solo con carta.',

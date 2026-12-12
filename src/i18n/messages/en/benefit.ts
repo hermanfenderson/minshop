@@ -50,6 +50,11 @@ export const benefit = {
   'benefit.donor.listed': 'Add me to the public list of supporters',
   'benefit.donor.displayName': 'Name to appear as',
   'benefit.donor.displayNameHint': 'Leave it empty to appear with your first and last name.',
+  'benefit.donor.mapped': 'Show our business on the festival map',
+  'benefit.donor.mappedHint': 'Festival visitors will find you on the map of the companies that supported the festival. We check the location before publishing it.',
+  'benefit.donor.placeAddress': 'Business address',
+  'benefit.donor.placeAddressHint': 'The place to visit (workshop, studio, office), if different from the address above.',
+  'benefit.donor.website': 'Website (optional)',
   'benefit.donor.error': 'Please check the receipt details: {fields}.',
 
   // Refusals — on the product page, the cart, or checkout (R4)

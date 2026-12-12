@@ -14,7 +14,7 @@ import {
 } from './levels.ts';
 import { campaignPhase } from './window.ts';
 import { queueNotification } from '../email/outboxStore.ts';
-import type { CampaignVoucherFact } from './stats.ts';
+import type { CampaignVoucherFact, MapPointFact } from './stats.ts';
 
 /**
  * Crowdfunding (R13) storage: campaigns, their levels, and the voucher an order
@@ -533,13 +533,32 @@ export function wallNameOf(donorJson: string | null): string | null {
   return (donor.kind === 'company' ? donor.name : donor.displayName)?.trim() || null;
 }
 
+/** The confirmed map point of a company that asked for one, or null. */
+export function mapPointOf(
+  donorJson: string | null,
+  point: { map_lat: number | null; map_lng: number | null; map_address: string | null; map_hidden: number | null },
+): MapPointFact | null {
+  const donor = readStoredDonor(donorJson);
+  if (donor?.kind !== 'company' || !donor.place || point.map_lat === null || point.map_lng === null) return null;
+  return {
+    name: donor.name,
+    address: point.map_address || donor.place.address,
+    website: donor.place.website,
+    lat: point.map_lat,
+    lng: point.map_lng,
+    hidden: point.map_hidden === 1,
+  };
+}
+
 /** Every voucher of a campaign with what the counter and the wall need. */
 export async function campaignVoucherFacts(db: D1Database, campaignId: number): Promise<CampaignVoucherFact[]> {
   const { results } = await db
     .prepare(
       `SELECT v.level_product_id, v.audience, v.qualifying_cents, v.voided_at, v.recovered, v.wall_hidden,
-              v.created_at, o.amount_total_cents, o.refunded_cents, o.donor
+              v.created_at, o.amount_total_cents, o.refunded_cents, o.donor,
+              mp.lat AS map_lat, mp.lng AS map_lng, mp.address AS map_address, mp.hidden AS map_hidden
          FROM vouchers v JOIN orders o ON o.id = v.order_id
+         LEFT JOIN campaign_map_points mp ON mp.voucher_id = v.id
         WHERE v.campaign_id = ?
         ORDER BY v.created_at, v.id`,
     )
@@ -555,6 +574,10 @@ export async function campaignVoucherFacts(db: D1Database, campaignId: number): 
       amount_total_cents: number;
       refunded_cents: number;
       donor: string | null;
+      map_lat: number | null;
+      map_lng: number | null;
+      map_address: string | null;
+      map_hidden: number | null;
     }>();
   return (results ?? []).map((r) => ({
     levelProductId: r.level_product_id,
@@ -567,6 +590,7 @@ export async function campaignVoucherFacts(db: D1Database, campaignId: number): 
     wallHidden: r.wall_hidden === 1,
     wallName: wallNameOf(r.donor),
     createdAt: r.created_at,
+    mapPoint: mapPointOf(r.donor, r),
   }));
 }
 
@@ -628,4 +652,63 @@ export async function levelOffers(db: D1Database, productIds: readonly number[])
 /** Take a voucher's name off the wall, or put it back. */
 export async function setWallHidden(db: D1Database, voucherId: number, hidden: boolean): Promise<void> {
   await db.prepare('UPDATE vouchers SET wall_hidden = ? WHERE id = ?').bind(hidden ? 1 : 0, voucherId).run();
+}
+
+// ── Supporters' map (R13, Mauro 2026-12-12) ─────────────────────────────────
+
+/** A company that asked to be on the map, with the point the admin confirmed, if any. */
+export interface MapRequest {
+  voucherId: number;
+  orderId: number;
+  orderPublicId: string | null;
+  name: string;
+  requestedAddress: string;
+  website: string | null;
+  point: { lat: number; lng: number; address: string; hidden: boolean } | null;
+}
+
+/** Every valid company donation of a campaign that asked for the map, newest first. */
+export async function listMapRequests(db: D1Database, campaignId: number): Promise<MapRequest[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT v.id AS voucher_id, o.id AS order_id, o.public_id, o.donor,
+              mp.lat, mp.lng, mp.address, mp.hidden
+         FROM vouchers v JOIN orders o ON o.id = v.order_id
+         LEFT JOIN campaign_map_points mp ON mp.voucher_id = v.id
+        WHERE v.campaign_id = ? AND v.audience = 'company' AND v.voided_at IS NULL AND v.recovered = 0
+        ORDER BY v.created_at DESC, v.id DESC`,
+    )
+    .bind(campaignId)
+    .all<{ voucher_id: number; order_id: number; public_id: string | null; donor: string | null; lat: number | null; lng: number | null; address: string | null; hidden: number | null }>();
+  const out: MapRequest[] = [];
+  for (const r of results ?? []) {
+    const donor = readStoredDonor(r.donor);
+    if (donor?.kind !== 'company' || !donor.place) continue;
+    out.push({
+      voucherId: r.voucher_id,
+      orderId: r.order_id,
+      orderPublicId: r.public_id,
+      name: donor.name,
+      requestedAddress: donor.place.address,
+      website: donor.place.website,
+      point: r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng, address: r.address ?? donor.place.address, hidden: r.hidden === 1 } : null,
+    });
+  }
+  return out;
+}
+
+/** Confirm (or move) a company's point on the map. */
+export async function saveMapPoint(db: D1Database, voucherId: number, point: { lat: number; lng: number; address: string }): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO campaign_map_points (voucher_id, lat, lng, address) VALUES (?, ?, ?, ?)
+       ON CONFLICT(voucher_id) DO UPDATE SET lat = excluded.lat, lng = excluded.lng, address = excluded.address, confirmed_at = datetime('now')`,
+    )
+    .bind(voucherId, point.lat, point.lng, point.address)
+    .run();
+}
+
+/** Take a company off the map, or put it back (the point is kept). */
+export async function setMapHidden(db: D1Database, voucherId: number, hidden: boolean): Promise<void> {
+  await db.prepare('UPDATE campaign_map_points SET hidden = ? WHERE voucher_id = ?').bind(hidden ? 1 : 0, voucherId).run();
 }

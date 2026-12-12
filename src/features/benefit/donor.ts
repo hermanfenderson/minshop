@@ -35,6 +35,13 @@ export interface Donor {
   /** The name shown in that list (a person's first and last name unless they typed
    *  another); null when not listed. Companies show `name`. */
   displayName: string | null;
+  /** A company that asked to appear on the festival map of supporters (R13,
+   *  Mauro 2026-12-12: «quando sarai in città cerca le aziende che hanno
+   *  sostenuto il festival»): the place visitors can go to (its shop or office,
+   *  when different from the registered address) and its website. Absent for
+   *  people and for companies that did not ask; the admin confirms the point
+   *  before it is published. */
+  place?: { address: string; website: string | null } | null;
 }
 
 export type DonorField =
@@ -67,7 +74,22 @@ export const DONOR_FIELDS = {
   country: 'donor_country',
   listed: 'donor_listed',
   displayName: 'donor_display_name',
+  mapped: 'donor_mapped',
+  placeAddress: 'donor_place_address',
+  website: 'donor_website',
 } as const;
+
+/** A website as typed («www.x.it», «x.it/shop»), made into an http(s) URL; null if it is not one. */
+export function cleanWebsite(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return null;
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.') ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 const MAX = 200;
 const clean = (value: unknown): string =>
@@ -156,6 +178,15 @@ export function parseDonor(get: (name: string) => unknown): DonorResult {
       address,
       listed: truthy(get(DONOR_FIELDS.listed)),
       displayName: null,
+      // The map is opt-in; the place defaults to the registered address.
+      place: truthy(get(DONOR_FIELDS.mapped))
+        ? {
+            address:
+              clean(get(DONOR_FIELDS.placeAddress)) ||
+              [address.line1, [address.postal, address.city].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+            website: cleanWebsite(clean(get(DONOR_FIELDS.website))),
+          }
+        : null,
     };
   } else {
     const firstName = need('first_name', clean(get(DONOR_FIELDS.firstName)));

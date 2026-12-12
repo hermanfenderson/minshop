@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DONOR_FIELDS, isValidCodiceFiscale, isValidPartitaIva, parseDonor, readStoredDonor } from './donor';
+import { DONOR_FIELDS, cleanWebsite, isValidCodiceFiscale, isValidPartitaIva, parseDonor, readStoredDonor } from './donor';
 
 const form = (values: Record<string, string>) => (name: string) => values[name];
 const F = DONOR_FIELDS;
@@ -51,6 +51,27 @@ describe('parseDonor', () => {
   it('reads a company, accepting an IT-prefixed VAT number', () => {
     const r = parseDonor(form({ ...italianAddress, [F.company]: 'on', [F.companyName]: 'Voltare Pagina ETS', [F.vat]: 'IT 15861571006', [F.listed]: 'on', [F.displayName]: 'ignored' }));
     expect(r.ok && r.donor).toMatchObject({ kind: 'company', name: 'Voltare Pagina ETS', vatNumber: '15861571006', taxCode: null, listed: true, displayName: null });
+  });
+
+  it('puts a company on the supporters\' map only when it asks, at its own place or the registered one', () => {
+    const base = { ...italianAddress, [F.company]: 'on', [F.companyName]: 'Bar Centrale', [F.vat]: '15861571006' };
+    const off = parseDonor(form(base));
+    expect(off.ok && off.donor.place).toBeNull();
+    const own = parseDonor(form({ ...base, [F.mapped]: 'on', [F.placeAddress]: 'Piazza Garibaldi 1, Monopoli', [F.website]: 'barcentrale.it' }));
+    expect(own.ok && own.donor.place).toEqual({ address: 'Piazza Garibaldi 1, Monopoli', website: 'https://barcentrale.it/' });
+    const registered = parseDonor(form({ ...base, [F.mapped]: 'on' }));
+    expect(registered.ok && registered.donor.place?.address).toContain(italianAddress[F.city]);
+    // People never get a map place.
+    const person = parseDonor(form({ ...italianAddress, [F.firstName]: 'A', [F.lastName]: 'B', [F.taxCode]: 'RSSMRA80A01H501U', [F.mapped]: 'on' }));
+    expect(person.ok && person.donor.place).toBeFalsy();
+  });
+
+  it('reads a website as typed, and refuses what is not one', () => {
+    expect(cleanWebsite('www.example.it')).toBe('https://www.example.it/');
+    expect(cleanWebsite('http://example.it/shop')).toBe('http://example.it/shop');
+    expect(cleanWebsite('javascript:alert(1)')).toBeNull();
+    expect(cleanWebsite('not a site')).toBeNull();
+    expect(cleanWebsite('')).toBeNull();
   });
 
   it('requires a company tax identifier everywhere, checked in Italy', () => {

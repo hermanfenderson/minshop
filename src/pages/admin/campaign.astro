@@ -13,10 +13,13 @@ import { deliverOrderNotifications } from '../../features/email/outbox';
 import {
   listCampaigns,
   listLevelRows,
+  listMapRequests,
   listRecoveryCandidates,
   recoverVouchers,
   saveCampaign,
   saveLevel,
+  saveMapPoint,
+  setMapHidden,
   setCampaignDeskPinHash,
   setCampaignVoucherImage,
   type CampaignRow,
@@ -33,6 +36,7 @@ import {
   zonedInstant,
 } from '../../features/campaign/form';
 import { campaignPhase } from '../../features/campaign/window';
+import { parseLatLng } from '../../features/campaign/map';
 
 // Crowdfunding (R13): one campaign per edition. Past campaigns stay listed and
 // editable, because their page and wall are that year's archive. The levels are
@@ -136,6 +140,21 @@ if (Astro.request.method === 'POST') {
       await saveLevel(env.DB, productId, audience === 'individual' || audience === 'company' ? audience : null, entitlements);
     }
     return Astro.redirect(here(id, 'Levels saved'), 303);
+  } else if (id && action === 'map-point') {
+    const voucherId = Number(get('voucher_id'));
+    const point = parseLatLng(get('point'));
+    const address = get('address').slice(0, 300);
+    if (!voucherId) error = 'Company not found.';
+    else if (!point) error = 'Paste the point as «latitude, longitude» or a Google Maps / OpenStreetMap link.';
+    else if (!address) error = 'Give the address shown on the map.';
+    else {
+      await saveMapPoint(env.DB, voucherId, { ...point, address });
+      return Astro.redirect(here(id, 'Point confirmed: it is on the map'), 303);
+    }
+  } else if (id && action === 'map-hide') {
+    const voucherId = Number(get('voucher_id'));
+    if (voucherId) await setMapHidden(env.DB, voucherId, get('hidden') === '1');
+    return Astro.redirect(here(id, get('hidden') === '1' ? 'Taken off the map' : 'Back on the map'), 303);
   } else if (id && action === 'recover') {
     const target = campaigns.find((c) => c.id === id);
     const chosen = form.getAll('order_id').map(Number).filter(Boolean);
@@ -204,6 +223,8 @@ const voucherCount = campaign
       .first<{ n: number; recovered: number; cents: number }>()
   : null;
 const recovery = campaign ? await listRecoveryCandidates(env.DB, campaign) : [];
+const mapRequests = campaign ? await listMapRequests(env.DB, campaign.id) : [];
+const osmSearch = (address: string) => `https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`;
 const levelNames = new Map(products.map((p) => [p.id, p.name]));
 const onCfg = cfg.orderNumber;
 const shortDay = (sql: string) =>
@@ -329,6 +350,53 @@ const msg = Astro.url.searchParams.get('msg');
             ))}
             <button class="rounded-md bg-brand px-5 py-2 text-sm font-medium text-white">Save levels</button>
           </form>
+        )}
+      </section>
+
+      <section class="mt-6 rounded-lg border border-gray-200 bg-white p-5">
+        <h2 class="font-medium">Supporters' map</h2>
+        <p class="mt-1 max-w-2xl text-xs text-gray-500">
+          Companies that asked at checkout to be on the festival map. A company appears on the website's map only once
+          you confirm its point: find the address on OpenStreetMap or Google Maps and paste «latitude, longitude» or the
+          map link. Hiding keeps the point for later.
+        </p>
+        {mapRequests.length === 0 ? (
+          <p class="mt-3 text-sm text-gray-500">No company has asked yet.</p>
+        ) : (
+          <ul class="mt-4 divide-y divide-gray-100">
+            {mapRequests.map((r) => (
+              <li class="py-3">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <p class="text-sm">
+                    <strong>{r.name}</strong>
+                    {' · '}<a class="text-brand underline" href={Astro.locals.urls.href(`/admin/orders/${r.orderPublicId ?? r.orderId}`)}>#{orderReference(r.orderPublicId, r.orderId, onCfg)}</a>
+                    {r.website && <>{' · '}<a class="text-brand underline" href={r.website} rel="noopener noreferrer" target="_blank">{r.website}</a></>}
+                    <span class="block text-xs text-gray-500">Asked for: {r.requestedAddress} · <a class="underline" href={osmSearch(r.requestedAddress)} rel="noopener noreferrer" target="_blank">find on OpenStreetMap</a></span>
+                  </p>
+                  <span class={`rounded px-2 py-0.5 text-xs ${!r.point ? 'bg-amber-100 text-amber-800' : r.point.hidden ? 'bg-gray-100 text-gray-600' : 'bg-green-100 text-green-800'}`}>
+                    {!r.point ? 'To confirm' : r.point.hidden ? 'Hidden' : 'On the map'}
+                  </span>
+                </div>
+                <form method="POST" class="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  <input type="hidden" name="_action" value="map-point" />
+                  <input type="hidden" name="id" value={campaign.id} />
+                  <input type="hidden" name="voucher_id" value={r.voucherId} />
+                  <input name="address" value={r.point?.address ?? r.requestedAddress} aria-label={`Address shown for ${r.name}`} class={input} required />
+                  <input name="point" value={r.point ? `${r.point.lat}, ${r.point.lng}` : ''} placeholder="40.9516, 17.3022 or a map link" aria-label={`Point for ${r.name}`} class={input} required />
+                  <button class="mt-1 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">{r.point ? 'Update' : 'Confirm'}</button>
+                </form>
+                {r.point && (
+                  <form method="POST" class="mt-1">
+                    <input type="hidden" name="_action" value="map-hide" />
+                    <input type="hidden" name="id" value={campaign.id} />
+                    <input type="hidden" name="voucher_id" value={r.voucherId} />
+                    <input type="hidden" name="hidden" value={r.point.hidden ? '0' : '1'} />
+                    <button class="text-xs text-gray-600 underline">{r.point.hidden ? 'Put back on the map' : 'Take off the map'}</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

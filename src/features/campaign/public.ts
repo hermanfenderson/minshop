@@ -10,7 +10,7 @@
  * amounts per donor, anything about a donor but the name they chose to show.
  */
 import type { Audience, CampaignLevel } from './levels.ts';
-import { campaignTotals, donorWall, type CampaignVoucherFact } from './stats.ts';
+import { campaignTotals, donorWall, supporterMap, type CampaignVoucherFact, type MapPoint } from './stats.ts';
 import { campaignPhase, daysLeft, goalPercent, milestonesWithStatus, type Milestone } from './window.ts';
 
 export const CAMPAIGN_JSON_SCHEMA = 'minshop.campaign/1';
@@ -53,6 +53,8 @@ export interface CampaignJson {
     individuals: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
     companies: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
   };
+  /** Companies on the supporters' map (confirmed by the admin); no amounts. */
+  map: MapPoint[];
   generatedAt: string;
 }
 
@@ -170,6 +172,7 @@ export function campaignJson(input: CampaignJsonInput): CampaignJson | null {
         };
       }),
     wall: { individuals: wall.individuals.map(tier), companies: wall.companies.map(tier) },
+    map: supporterMap(input.facts),
     generatedAt: now.toISOString(),
   };
 }

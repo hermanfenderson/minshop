@@ -25,6 +25,43 @@ export interface CampaignVoucherFact {
   /** The donor's consent to be listed, and the name to show (null = not listed). */
   wallName: string | null;
   createdAt: string;
+  /** A company that asked to be on the supporters' map, with the point the admin
+   *  confirmed (null: not asked, or not confirmed yet). */
+  mapPoint?: MapPointFact | null;
+}
+
+export interface MapPointFact {
+  name: string;
+  address: string;
+  website: string | null;
+  lat: number;
+  lng: number;
+  hidden: boolean;
+}
+
+export interface MapPoint {
+  name: string;
+  address: string;
+  website: string | null;
+  lat: number;
+  lng: number;
+}
+
+/**
+ * The supporters' map (Mauro, 2026-12-12): every company that asked for it, once
+ * the admin confirmed the point, from valid donations only (as the wall), not
+ * hidden. Ordered by name; one point per company and address.
+ */
+export function supporterMap(facts: readonly CampaignVoucherFact[]): MapPoint[] {
+  const seen = new Map<string, MapPoint>();
+  for (const f of facts) {
+    const p = f.mapPoint;
+    if (!p || p.hidden || f.recovered || f.voided || f.audience !== 'company') continue;
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
+    const key = `${p.name.toLowerCase()}|${p.address.toLowerCase()}`;
+    if (!seen.has(key)) seen.set(key, { name: p.name, address: p.address, website: p.website, lat: p.lat, lng: p.lng });
+  }
+  return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export interface CampaignTotals {

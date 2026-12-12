@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { campaignTotals, donorWall, type CampaignVoucherFact } from './stats';
+import { campaignTotals, donorWall, supporterMap, type CampaignVoucherFact } from './stats';
 
 const fact = (over: Partial<CampaignVoucherFact> = {}): CampaignVoucherFact => ({
   levelProductId: 10,
@@ -67,5 +67,25 @@ describe('donorWall', () => {
       thresholds,
     );
     expect(wall).toEqual({ individuals: [], companies: [] });
+  });
+});
+
+describe('supporterMap', () => {
+  const point = (name: string, over: Partial<NonNullable<CampaignVoucherFact['mapPoint']>> = {}) => ({
+    name, address: 'Via Roma 1, Monopoli', website: null, lat: 40.95, lng: 17.3, hidden: false, ...over,
+  });
+  it('shows confirmed companies from valid donations, once each, by name, without amounts', () => {
+    const map = supporterMap([
+      fact({ audience: 'company', mapPoint: point('Zeta') }),
+      fact({ audience: 'company', mapPoint: point('Alfa') }),
+      fact({ audience: 'company', mapPoint: point('Alfa') }),
+      fact({ audience: 'company', mapPoint: point('Hidden', { hidden: true }) }),
+      fact({ audience: 'company', voided: true, mapPoint: point('Voided') }),
+      fact({ audience: 'company', recovered: true, mapPoint: point('Recovered') }),
+      fact({ audience: 'company', mapPoint: null }),
+      fact({ audience: 'individual', mapPoint: point('Person') }),
+    ]);
+    expect(map.map((p) => p.name)).toEqual(['Alfa', 'Zeta']);
+    expect(Object.keys(map[0])).toEqual(['name', 'address', 'website', 'lat', 'lng']);
   });
 });
