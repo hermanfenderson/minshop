@@ -86,6 +86,15 @@ describe('supporterMap', () => {
       fact({ audience: 'individual', mapPoint: point('Person') }),
     ]);
     expect(map.map((p) => p.name)).toEqual(['Alfa', 'Zeta']);
-    expect(Object.keys(map[0])).toEqual(['name', 'address', 'website', 'lat', 'lng']);
+    expect(Object.keys(map[0])).toEqual(['name', 'address', 'website', 'lat', 'lng', 'levelProductId', 'photoKey']);
+  });
+  it('keeps the highest level when a company gave more than once, and the photo', () => {
+    const map = supporterMap([
+      fact({ audience: 'company', levelProductId: 1, qualifyingCents: 25000, mapPoint: point('Bar', { photoKey: 'media/bar.webp' }) }),
+      fact({ audience: 'company', levelProductId: 2, qualifyingCents: 50000, mapPoint: point('Bar') }),
+    ]);
+    expect(map).toHaveLength(1);
+    expect(map[0].levelProductId).toBe(2);
+    expect(map[0].photoKey).toBe('media/bar.webp');
   });
 });

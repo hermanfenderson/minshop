@@ -20,6 +20,7 @@ import {
   saveLevel,
   saveMapPoint,
   setMapHidden,
+  setMapPhoto,
   setCampaignDeskPinHash,
   setCampaignVoucherImage,
   type CampaignRow,
@@ -151,6 +152,10 @@ if (Astro.request.method === 'POST') {
       await saveMapPoint(env.DB, voucherId, { ...point, address });
       return Astro.redirect(here(id, 'Point confirmed: it is on the map'), 303);
     }
+  } else if (id && action === 'map-photo') {
+    const voucherId = Number(get('voucher_id'));
+    if (!voucherId || !(await setMapPhoto(env.DB, voucherId, get('image_key')))) error = 'That photo is not in the media library, or the point is not confirmed yet.';
+    else return Astro.redirect(here(id, get('image_key') ? 'Photo saved' : 'Photo removed'), 303);
   } else if (id && action === 'map-hide') {
     const voucherId = Number(get('voucher_id'));
     if (voucherId) await setMapHidden(env.DB, voucherId, get('hidden') === '1');
@@ -358,7 +363,8 @@ const msg = Astro.url.searchParams.get('msg');
         <p class="mt-1 max-w-2xl text-xs text-gray-500">
           Companies that asked at checkout to be on the festival map. A company appears on the website's map only once
           you confirm its point: find the address on OpenStreetMap or Google Maps and paste «latitude, longitude» or the
-          map link. Hiding keeps the point for later.
+          map link. Once confirmed, a photo (from the media library) shows in the card the marker opens, with the
+          donation's level and the website. Hiding keeps the point for later.
         </p>
         {mapRequests.length === 0 ? (
           <p class="mt-3 text-sm text-gray-500">No company has asked yet.</p>
@@ -385,6 +391,21 @@ const msg = Astro.url.searchParams.get('msg');
                   <input name="point" value={r.point ? `${r.point.lat}, ${r.point.lng}` : ''} placeholder="40.9516, 17.3022 or a map link" aria-label={`Point for ${r.name}`} class={input} required />
                   <button class="mt-1 rounded-md bg-brand px-4 py-2 text-sm font-medium text-white">{r.point ? 'Update' : 'Confirm'}</button>
                 </form>
+                {r.point && (
+                  <form method="POST" class="mt-2 flex items-center gap-3" data-campaign-image>
+                    <input type="hidden" name="_action" value="map-photo" />
+                    <input type="hidden" name="id" value={campaign.id} />
+                    <input type="hidden" name="voucher_id" value={r.voucherId} />
+                    <input type="hidden" name="image_key" value={r.point.photoKey ?? ''} data-image-key />
+                    <span class="flex h-14 w-20 items-center justify-center rounded border border-dashed border-gray-300 bg-gray-50">
+                      {r.point.photoKey
+                        ? <img src={mediaUrl(r.point.photoKey, cfg.images.baseUrl)} alt="" class="max-h-12 max-w-full object-contain" />
+                        : <span class="text-[10px] text-gray-400">No photo</span>}
+                    </span>
+                    <MediaPicker id={`map-photo-${r.voucherId}`} label={r.point.photoKey ? 'Replace photo' : 'Choose photo'} />
+                    {r.point.photoKey && <button type="submit" class="text-xs text-gray-500 underline" data-image-remove>Remove</button>}
+                  </form>
+                )}
                 {r.point && (
                   <form method="POST" class="mt-1">
                     <input type="hidden" name="_action" value="map-hide" />

@@ -2,6 +2,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { getConfig } from '../../config.ts';
 import { campaignVoucherFacts, getCampaignLevels, levelNameMaps, levelOffers, type CampaignRow } from './db.ts';
 import { campaignJson, type CampaignJson } from './public.ts';
+import { mediaUrl } from '../media/url.ts';
 
 /** A campaign's public JSON from the database (null while it has not opened). */
 export async function loadCampaignJson(
@@ -23,6 +24,7 @@ export async function loadCampaignJson(
     levelNames,
     offers,
     facts,
+    photoUrl: (key) => mediaUrl(key, getConfig().images.baseUrl),
     sourceLocale: opts.sourceLocale,
     now: opts.now ?? new Date(),
   });

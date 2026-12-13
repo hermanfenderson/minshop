@@ -142,6 +142,9 @@ export async function deleteMediaRecord(
           AND NOT EXISTS (
             SELECT 1 FROM campaigns WHERE campaigns.voucher_image_key = media.image_key
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM campaign_map_points WHERE campaign_map_points.photo_key = media.image_key
+          )
         RETURNING image_key`,
     )
     .bind(id)

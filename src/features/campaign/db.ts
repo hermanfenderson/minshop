@@ -536,7 +536,7 @@ export function wallNameOf(donorJson: string | null): string | null {
 /** The confirmed map point of a company that asked for one, or null. */
 export function mapPointOf(
   donorJson: string | null,
-  point: { map_lat: number | null; map_lng: number | null; map_address: string | null; map_hidden: number | null },
+  point: { map_lat: number | null; map_lng: number | null; map_address: string | null; map_hidden: number | null; map_photo?: string | null },
 ): MapPointFact | null {
   const donor = readStoredDonor(donorJson);
   if (donor?.kind !== 'company' || !donor.place || point.map_lat === null || point.map_lng === null) return null;
@@ -547,6 +547,7 @@ export function mapPointOf(
     lat: point.map_lat,
     lng: point.map_lng,
     hidden: point.map_hidden === 1,
+    photoKey: point.map_photo || null,
   };
 }
 
@@ -556,7 +557,7 @@ export async function campaignVoucherFacts(db: D1Database, campaignId: number): 
     .prepare(
       `SELECT v.level_product_id, v.audience, v.qualifying_cents, v.voided_at, v.recovered, v.wall_hidden,
               v.created_at, o.amount_total_cents, o.refunded_cents, o.donor,
-              mp.lat AS map_lat, mp.lng AS map_lng, mp.address AS map_address, mp.hidden AS map_hidden
+              mp.lat AS map_lat, mp.lng AS map_lng, mp.address AS map_address, mp.hidden AS map_hidden, mp.photo_key AS map_photo
          FROM vouchers v JOIN orders o ON o.id = v.order_id
          LEFT JOIN campaign_map_points mp ON mp.voucher_id = v.id
         WHERE v.campaign_id = ?
@@ -664,7 +665,7 @@ export interface MapRequest {
   name: string;
   requestedAddress: string;
   website: string | null;
-  point: { lat: number; lng: number; address: string; hidden: boolean } | null;
+  point: { lat: number; lng: number; address: string; hidden: boolean; photoKey: string | null } | null;
 }
 
 /** Every valid company donation of a campaign that asked for the map, newest first. */
@@ -672,14 +673,14 @@ export async function listMapRequests(db: D1Database, campaignId: number): Promi
   const { results } = await db
     .prepare(
       `SELECT v.id AS voucher_id, o.id AS order_id, o.public_id, o.donor,
-              mp.lat, mp.lng, mp.address, mp.hidden
+              mp.lat, mp.lng, mp.address, mp.hidden, mp.photo_key
          FROM vouchers v JOIN orders o ON o.id = v.order_id
          LEFT JOIN campaign_map_points mp ON mp.voucher_id = v.id
         WHERE v.campaign_id = ? AND v.audience = 'company' AND v.voided_at IS NULL AND v.recovered = 0
         ORDER BY v.created_at DESC, v.id DESC`,
     )
     .bind(campaignId)
-    .all<{ voucher_id: number; order_id: number; public_id: string | null; donor: string | null; lat: number | null; lng: number | null; address: string | null; hidden: number | null }>();
+    .all<{ voucher_id: number; order_id: number; public_id: string | null; donor: string | null; lat: number | null; lng: number | null; address: string | null; hidden: number | null; photo_key: string | null }>();
   const out: MapRequest[] = [];
   for (const r of results ?? []) {
     const donor = readStoredDonor(r.donor);
@@ -691,7 +692,7 @@ export async function listMapRequests(db: D1Database, campaignId: number): Promi
       name: donor.name,
       requestedAddress: donor.place.address,
       website: donor.place.website,
-      point: r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng, address: r.address ?? donor.place.address, hidden: r.hidden === 1 } : null,
+      point: r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng, address: r.address ?? donor.place.address, hidden: r.hidden === 1, photoKey: r.photo_key } : null,
     });
   }
   return out;
@@ -706,6 +707,26 @@ export async function saveMapPoint(db: D1Database, voucherId: number, point: { l
     )
     .bind(voucherId, point.lat, point.lng, point.address)
     .run();
+}
+
+/**
+ * The photo of a confirmed point, by media key, in one guarded statement (like the
+ * voucher picture) so it can never point at a file being deleted. An empty key
+ * clears it. False when the point is not confirmed or the key names no media.
+ */
+export async function setMapPhoto(db: D1Database, voucherId: number, imageKey: string): Promise<boolean> {
+  if (!imageKey) {
+    await db.prepare('UPDATE campaign_map_points SET photo_key = NULL WHERE voucher_id = ?').bind(voucherId).run();
+    return true;
+  }
+  const result = await db
+    .prepare(
+      `UPDATE campaign_map_points SET photo_key = (SELECT m.image_key FROM media m WHERE m.image_key = ?2)
+        WHERE voucher_id = ?1 AND EXISTS (SELECT 1 FROM media m WHERE m.image_key = ?2)`,
+    )
+    .bind(voucherId, imageKey)
+    .run();
+  return (result.meta?.changes ?? 0) > 0;
 }
 
 /** Take a company off the map, or put it back (the point is kept). */

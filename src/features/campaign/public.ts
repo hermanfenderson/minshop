@@ -53,8 +53,9 @@ export interface CampaignJson {
     individuals: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
     companies: Array<{ thresholdCents: number; level: Texts; names: string[] }>;
   };
-  /** Companies on the supporters' map (confirmed by the admin); no amounts. */
-  map: MapPoint[];
+  /** Companies on the supporters' map (confirmed by the admin); no amounts, the
+   *  donation's level by name, the photo as a public URL. */
+  map: Array<Omit<MapPoint, 'levelProductId' | 'photoKey'> & { level: Texts; photo: string | null }>;
   generatedAt: string;
 }
 
@@ -76,6 +77,8 @@ export interface CampaignJsonInput {
   /** Level product → how the site offers it (from the shop's catalog). */
   offers?: ReadonlyMap<number, { publicId: string | null; slug: string; available: boolean; gives: Record<string, string[]> }>;
   facts: readonly CampaignVoucherFact[];
+  /** Media key → public URL, for the photos of the map (none: no photos). */
+  photoUrl?: (imageKey: string) => string;
   /** The language product names are written in (the store's default). */
   sourceLocale: string;
   now: Date;
@@ -172,7 +175,11 @@ export function campaignJson(input: CampaignJsonInput): CampaignJson | null {
         };
       }),
     wall: { individuals: wall.individuals.map(tier), companies: wall.companies.map(tier) },
-    map: supporterMap(input.facts),
+    map: supporterMap(input.facts).map(({ levelProductId, photoKey, ...point }) => ({
+      ...point,
+      level: levelProductId === null ? {} : levelTexts(input.levelNames.get(levelProductId), input.sourceLocale),
+      photo: photoKey && input.photoUrl ? input.photoUrl(photoKey) : null,
+    })),
     generatedAt: now.toISOString(),
   };
 }

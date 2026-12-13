@@ -37,6 +37,8 @@ export interface MapPointFact {
   lat: number;
   lng: number;
   hidden: boolean;
+  /** Media key of the photo the admin chose for the point (null: none). */
+  photoKey?: string | null;
 }
 
 export interface MapPoint {
@@ -45,6 +47,9 @@ export interface MapPoint {
   website: string | null;
   lat: number;
   lng: number;
+  /** The donation's level (its product), for the marker's card; the public JSON names it. */
+  levelProductId: number | null;
+  photoKey: string | null;
 }
 
 /**
@@ -54,12 +59,19 @@ export interface MapPoint {
  */
 export function supporterMap(facts: readonly CampaignVoucherFact[]): MapPoint[] {
   const seen = new Map<string, MapPoint>();
+  const prevCents = new Map<string, number>();
   for (const f of facts) {
     const p = f.mapPoint;
     if (!p || p.hidden || f.recovered || f.voided || f.audience !== 'company') continue;
     if (!Number.isFinite(p.lat) || !Number.isFinite(p.lng)) continue;
     const key = `${p.name.toLowerCase()}|${p.address.toLowerCase()}`;
-    if (!seen.has(key)) seen.set(key, { name: p.name, address: p.address, website: p.website, lat: p.lat, lng: p.lng });
+    // The highest level wins when a company gave more than once at the same address.
+    const prev = seen.get(key);
+    if (!prev || f.qualifyingCents > (prevCents.get(key) ?? 0)) {
+      seen.set(key, { name: p.name, address: p.address, website: p.website, lat: p.lat, lng: p.lng,
+        levelProductId: f.levelProductId, photoKey: p.photoKey ?? prev?.photoKey ?? null });
+      prevCents.set(key, f.qualifyingCents);
+    }
   }
   return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

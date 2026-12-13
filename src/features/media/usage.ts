@@ -71,8 +71,11 @@ export async function mediaUsageForIds(
       "SELECT key, value FROM settings WHERE key IN ('logo_image_key', 'receipt_stamp_key', 'receipt_logo_key')",
     ),
     db.prepare(
-      `SELECT DISTINCT m.id AS media_id FROM media m JOIN campaigns c ON c.voucher_image_key = m.image_key
-        WHERE m.id IN (${placeholders})`,
+      // The campaign's voucher picture and the photos of the supporters' map.
+      `SELECT DISTINCT m.id AS media_id FROM media m
+        WHERE m.id IN (${placeholders})
+          AND (EXISTS (SELECT 1 FROM campaigns c WHERE c.voucher_image_key = m.image_key)
+               OR EXISTS (SELECT 1 FROM campaign_map_points p WHERE p.photo_key = m.image_key))`,
     ).bind(...ids),
   ]);
   for (const row of (campaigns.results ?? []) as Array<{ media_id: number }>) {
