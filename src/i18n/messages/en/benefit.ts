@@ -29,11 +29,14 @@ export const benefit = {
   'benefit.cart.perks.invite': 'Would you like to add a donation with a perk too?',
   'benefit.cart.perks.link': 'See the donations with a perk',
   'benefit.cart.free.add': 'Add and continue',
-  // Open campaign (R13): the cart says how much is missing to a level, or which one is reached.
-  'benefit.cart.campaign.missing': 'With {amount} more as a freewill donation you reach the campaign level “{level}”.',
-  'benefit.cart.campaign.raise': 'Raise the freewill donation to {total}',
-  'benefit.cart.campaign.add': 'Add a {amount} freewill donation',
-  'benefit.cart.campaign.reached': 'With this donation you reach the campaign level “{level}”.',
+  // Open campaign (R13): the cart offers a level in place of the freewill donation.
+  'benefit.cart.campaign.missing': 'With {amount} more you join the campaign at the “{level}” level.',
+  'benefit.cart.campaign.start': 'With {amount} you join the campaign at the “{level}” level.',
+  'benefit.cart.campaign.reached': 'Your freewill donation is worth the campaign level “{level}”.',
+  'benefit.cart.campaign.excess': 'With this donation you reach the campaign level “{level}”.',
+  'benefit.cart.campaign.swap': 'Switch to “{level}”: {total}',
+  'benefit.cart.campaign.take': 'Add “{level}”: {total}',
+  'benefit.cart.campaign.swapNote': 'The level takes the place of the freewill donation.',
 
   // Donor details, collected before payment for the receipt (R14)
   'benefit.donor.heading': 'Your details for the receipt',

@@ -90,29 +90,38 @@ export function qualify(lines: readonly QualifyingLine[], opts: QualifyOptions):
 
 /**
  * The cart's invite (owner, 2026-12-14): while a campaign is open, a basket
- * without a level is told what it takes to reach one. Above a threshold it has
- * already reached that level ('reached'); below the lowest one, 'missing' says
- * how much more free donation gets there. Null when the basket holds a level,
- * when the campaign has no level for the audience, or when the excess does not
- * count (then only a level product reaches a level, and the cart cannot say
- * "add this much").
+ * without a level is offered one, and taking it REPLACES the free donation
+ * with the level's product (the level is then "full": it never leans on what
+ * was given above a perk's minimum).
+ * - 'missing': the free donation is below the first level; `missingCents` is
+ *   what it takes, and the level goes in at its threshold.
+ * - 'reached': the free donation alone reaches `level`; it goes in at the same
+ *   amount, so the total does not change.
+ * - 'excess': only the excess rule reaches `level` (perks paid above their
+ *   minimum): the order earns it as it stands, nothing to swap.
+ * Null when the basket holds a level or the campaign has none for the audience.
  */
 export type CartInvite =
-  | { kind: 'reached'; level: CampaignLevel }
-  | { kind: 'missing'; level: CampaignLevel; missingCents: number };
+  | { kind: 'missing'; level: CampaignLevel; missingCents: number; amountCents: number }
+  | { kind: 'reached'; level: CampaignLevel; amountCents: number }
+  | { kind: 'excess'; level: CampaignLevel };
 
 export function cartInvite(lines: readonly QualifyingLine[], opts: QualifyOptions): CartInvite | null {
-  if (!opts.excessCounts) return null;
   const levelIds = new Set(opts.levels.map((l) => l.productId));
   if (lines.some((l) => l.productId !== null && levelIds.has(l.productId))) return null;
   const lowest = opts.levels
     .filter((l) => l.audience === opts.audience)
     .reduce<CampaignLevel | null>((a, b) => (!a || b.thresholdCents < a.thresholdCents ? b : a), null);
   if (!lowest) return null;
-  const excess = excessCents(lines, opts.freeDonationProductId);
-  const reached = levelFor(opts.levels, opts.audience, excess);
-  if (reached) return { kind: 'reached', level: reached };
-  return { kind: 'missing', level: lowest, missingCents: lowest.thresholdCents - excess };
+  const free = excessCents(
+    lines.filter((l) => opts.freeDonationProductId !== null && l.productId === opts.freeDonationProductId),
+    opts.freeDonationProductId,
+  );
+  const byFree = levelFor(opts.levels, opts.audience, free);
+  if (byFree) return { kind: 'reached', level: byFree, amountCents: free };
+  const byExcess = opts.excessCounts ? levelFor(opts.levels, opts.audience, excessCents(lines, opts.freeDonationProductId)) : null;
+  if (byExcess) return { kind: 'excess', level: byExcess };
+  return { kind: 'missing', level: lowest, missingCents: lowest.thresholdCents - free, amountCents: lowest.thresholdCents };
 }
 
 /**

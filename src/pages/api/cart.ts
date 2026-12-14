@@ -15,6 +15,7 @@ import { readContribution } from '../../features/benefit/amount';
 import { contributionError } from '../../features/benefit/messages';
 import { getConfig } from '../../config';
 import { levelAudiences, levelPublicIds } from '../../features/campaign/db';
+import { findFreeDonationProduct } from '../../features/benefit/freeDonation';
 
 export const prerender = false;
 
@@ -158,6 +159,14 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
       for (const existing of Object.keys(cart)) {
         const pid = parseCartKey(existing)?.productPublicId;
         if (pid && pid !== product.public_id && levelIds.has(pid)) delete cart[existing];
+      }
+      // The cart's invite (owner, 2026-12-14): the level takes the place of
+      // the free donation, which leaves the basket.
+      if (form.get('replace_free') === '1') {
+        const free = await findFreeDonationProduct(env.DB);
+        for (const existing of Object.keys(cart)) {
+          if (free?.public_id && parseCartKey(existing)?.productPublicId === free.public_id) delete cart[existing];
+        }
       }
     }
     if (isSingleUnitContribution(product)) {

@@ -163,21 +163,25 @@ describe('recoveredLevel (free donations made before the campaign)', () => {
 describe('cartInvite', () => {
   const free = (cents: number) => ({ productId: GRATITUDE, priceCents: cents, minPriceCents: 100, quantity: 1 });
 
-  it('says how much is missing to the lowest level', () => {
-    expect(cartInvite([free(1000)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2000 });
-    // A perk at its minimum gives nothing; one paid above it gives the difference.
-    expect(cartInvite([tee(2500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 3000 });
-    expect(cartInvite([tee(3500), free(500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 1500 });
+  it('offers the first level, full, when the free donation is below it', () => {
+    expect(cartInvite([free(1000)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2000, amountCents: 3000 });
+    expect(cartInvite([tee(2500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 3000, amountCents: 3000 });
+    // What was given above a perk's minimum does not shorten the way: the level is full.
+    expect(cartInvite([tee(3500), free(500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2500, amountCents: 3000 });
   });
 
-  it('names the level already reached', () => {
-    expect(cartInvite([free(3000)], opts())).toEqual({ kind: 'reached', level: levels[0] });
-    expect(cartInvite([tee(2500), free(12000)], opts())).toEqual({ kind: 'reached', level: levels[1] });
+  it('turns a free donation that reaches a level into that level, at the same amount', () => {
+    expect(cartInvite([free(4500)], opts())).toEqual({ kind: 'reached', level: levels[0], amountCents: 4500 });
+    expect(cartInvite([tee(2500), free(12000)], opts())).toEqual({ kind: 'reached', level: levels[1], amountCents: 12000 });
   });
 
-  it('is silent with a level in the basket, without the excess rule, or without levels', () => {
+  it('names the level the excess alone reaches, with nothing to swap', () => {
+    expect(cartInvite([tee(6000), free(500)], opts())).toEqual({ kind: 'excess', level: levels[0] });
+    expect(cartInvite([tee(6000), free(500)], opts({ excessCounts: false }))?.kind).toBe('missing');
+  });
+
+  it('is silent with a level in the basket or without levels for the audience', () => {
     expect(cartInvite([{ productId: 1, priceCents: 3000, minPriceCents: 3000, quantity: 1 }, free(1000)], opts())).toBeNull();
-    expect(cartInvite([free(1000)], opts({ excessCounts: false }))).toBeNull();
     expect(cartInvite([free(1000)], opts({ levels: levels.filter((l) => l.audience === 'company') }))).toBeNull();
   });
 });

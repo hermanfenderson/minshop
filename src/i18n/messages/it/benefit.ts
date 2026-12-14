@@ -22,11 +22,14 @@ export const benefit = {
   'benefit.cart.perks.invite': 'Vuoi aggiungere anche una donazione con omaggio?',
   'benefit.cart.perks.link': 'Vedi le donazioni con omaggio',
   'benefit.cart.free.add': 'Aggiungi e continua',
-  // Campagna aperta (R13): il carrello dice quanto manca a un livello, o quale ha già raggiunto.
-  'benefit.cart.campaign.missing': 'Con altri {amount} di donazione libera raggiungi il livello «{level}» della campagna.',
-  'benefit.cart.campaign.raise': 'Porta la donazione libera a {total}',
-  'benefit.cart.campaign.add': 'Aggiungi {amount} di donazione libera',
-  'benefit.cart.campaign.reached': 'Con questa donazione raggiungi il livello «{level}» della campagna.',
+  // Campagna aperta (R13): il carrello offre un livello al posto della donazione libera.
+  'benefit.cart.campaign.missing': 'Con altri {amount} entri nella campagna con il livello «{level}».',
+  'benefit.cart.campaign.start': 'Con {amount} entri nella campagna con il livello «{level}».',
+  'benefit.cart.campaign.reached': 'La tua donazione libera vale il livello «{level}» della campagna.',
+  'benefit.cart.campaign.excess': 'Con questa donazione raggiungi il livello «{level}» della campagna.',
+  'benefit.cart.campaign.swap': 'Passa a «{level}»: {total}',
+  'benefit.cart.campaign.take': 'Aggiungi «{level}»: {total}',
+  'benefit.cart.campaign.swapNote': 'Il livello prende il posto della donazione libera.',
 
   'benefit.donor.heading': 'I tuoi dati per la ricevuta',
   'benefit.donor.intro': 'Emettiamo una ricevuta della donazione a tuo nome. Questi dati servono per la ricevuta e restano presso di noi.',
