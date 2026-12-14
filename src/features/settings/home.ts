@@ -8,7 +8,11 @@ import type { D1Database } from '@cloudflare/workers-types';
 export type HomeTarget =
   | { kind: 'products' }
   | { kind: 'page'; id: number }
-  | { kind: 'product'; id: number };
+  | { kind: 'product'; id: number }
+  /** Another site owns the store's `/` (a mounted store whose host serves its
+   *  own page there): the catalog lives at `/products` and every «back to the
+   *  shop» link leads to it. Stored as 'site'. */
+  | { kind: 'site' };
 
 export const DEFAULT_HOME: HomeTarget = { kind: 'products' };
 
@@ -18,6 +22,7 @@ export const DEFAULT_HOME: HomeTarget = { kind: 'products' };
  */
 export function parseHomeTarget(value: string | null | undefined): HomeTarget {
   if (!value) return DEFAULT_HOME;
+  if (value === 'site') return { kind: 'site' };
   const [kind, rawId] = value.split(':');
   const id = Number(rawId);
   if ((kind === 'page' || kind === 'product') && Number.isInteger(id) && id > 0) {
@@ -28,7 +33,8 @@ export function parseHomeTarget(value: string | null | undefined): HomeTarget {
 
 /** Serialize for storage. The default is stored as '' so setSetting deletes it. */
 export function serializeHomeTarget(target: HomeTarget): string {
-  return target.kind === 'products' ? '' : `${target.kind}:${target.id}`;
+  if (target.kind === 'products') return '';
+  return target.kind === 'site' ? 'site' : `${target.kind}:${target.id}`;
 }
 
 /**
@@ -59,6 +65,9 @@ export async function resolveHomePath(
 ): Promise<string | null> {
   const target = parseHomeTarget(value);
   if (target.kind === 'products') return null;
+  // The other site answers at `/`; should a request reach the store's own `/`
+  // anyway (its workers.dev address), it shows the catalog under its real URL.
+  if (target.kind === 'site') return '/products';
 
   if (target.kind === 'page') {
     const row = await db

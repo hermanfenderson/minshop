@@ -58,7 +58,7 @@ export type SettingKey =
   | 'email_enabled' // '0' = order/login email off; absent = on
   | 'email_provider' // 'resend' | 'cloudflare'; absent = resend
   | 'logo_image_key' // media image_key shown instead of the text store name; absent = text
-  | 'home_page' // what / renders: 'page:<id>' | 'product:<id>'; absent = the catalog list
+  | 'home_page' // what / renders: 'page:<id>' | 'product:<id>' | 'site' (another site owns /; the catalog is /products); absent = the catalog list
   | 'announcement' // storefront announcement bar text; absent/empty = bar hidden
   | 'announcement_href' // optional link for the announcement bar
   | `announcement:${string}` // the announcement in another language ('announcement:it')

@@ -178,6 +178,8 @@ if (Astro.request.method === 'POST') {
     let stored: string | null = null;
     if (choice === '') {
       stored = '';
+    } else if (choice === 'site') {
+      stored = 'site';
     } else if (choice.startsWith('page:')) {
       const pid = parsePublicId(choice.slice('page:'.length), 'page');
       const page = pid ? await getPageByPublicId(env.DB, pid) : null;
@@ -752,6 +754,7 @@ const sections = [
             class="w-80 rounded-md border border-gray-300 px-3 py-2 text-sm normal-case tracking-normal text-gray-900 focus:border-brand focus:outline-none"
           >
             <option value="" selected={homeChoice === ''}>Product list (default)</option>
+            <option value="site" selected={homeChoice === 'site'}>The website's own page (the product list moves to /products)</option>
             {
               homePages.length > 0 && (
                 <optgroup label="Page">

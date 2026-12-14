@@ -40,6 +40,14 @@ describe('parseHomeTarget', () => {
   });
 });
 
+describe('a home owned by another site', () => {
+  it('is stored as «site», and moves the catalog to /products', () => {
+    expect(parseHomeTarget('site')).toEqual({ kind: 'site' });
+    expect(serializeHomeTarget({ kind: 'site' })).toBe('site');
+    expect(catalogPath('site')).toBe('/products');
+  });
+});
+
 describe('serializeHomeTarget', () => {
   it('stores the default as empty, so setSetting deletes the row', () => {
     expect(serializeHomeTarget({ kind: 'products' })).toBe('');
