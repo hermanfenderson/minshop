@@ -15,18 +15,22 @@ interface Props {
   /** Pre-selected country when the supporter has typed none yet. */
   defaultCountry: string | null;
   privacyHref: string | null;
+  /** Start with the public-list box ticked (the page then asks to confirm it). */
+  listedDefault?: boolean;
 }
 
-const { draft, defaultCountry, privacyHref } = Astro.props;
+const { draft, defaultCountry, privacyHref, listedDefault = false } = Astro.props;
 const { t, locale } = Astro.locals.i18n;
 const countries = countryOptions(locale);
 const country = (draft[F.country] ?? defaultCountry ?? '').toUpperCase();
 const company = draft[F.company] === 'on';
-// The public list is on by default (owner, 2026-12-14) and off only for whoever
-// unticks it: a draft saved at checkout without it means they did. The company
-// tick alone is not such a draft (the cart sets it on its own after the dialog).
+// A draft saved at checkout holds the donor's own answer; the company tick
+// alone is not one (the cart sets it by itself after the company dialog).
 const answered = Object.keys(draft).some((name) => name !== F.company);
-const listed = answered ? draft[F.listed] === 'on' : true;
+const listed = answered && draft[F.listed] === 'on';
+// The default tick is set by the script, never in the HTML: without JavaScript
+// nobody could ask to confirm it, so the box must then stay empty.
+const tickByScript = !answered && listedDefault;
 const input =
   'mt-1 w-full rounded-md border border-line bg-transparent px-3 py-2 text-sm normal-case tracking-normal text-ink focus:border-brand focus:outline-none';
 const label = 'block text-xs uppercase tracking-widest text-muted';
@@ -104,7 +108,7 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
   </div>
 
   <label class="flex items-center gap-2 text-sm">
-    <input type="checkbox" name={F.listed} checked={listed} class="h-4 w-4 accent-brand" data-donor-listed />
+    <input type="checkbox" name={F.listed} checked={listed} class="h-4 w-4 accent-brand" data-donor-listed data-default-on={tickByScript ? '' : undefined} />
     {t('benefit.donor.listed')}
   </label>
   <!-- Companies only: the festival map of supporters (R13, Mauro 2026-12-12). -->
@@ -144,6 +148,7 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
     const country = box.querySelector('[data-donor-country]');
     const display = box.querySelector('[data-donor-display]');
     const listed = box.querySelector('[data-donor-listed]');
+    if (listed?.hasAttribute('data-default-on')) listed.checked = true;
     const sync = () => {
       const isCompany = company.checked;
       person.hidden = person.disabled = isCompany;

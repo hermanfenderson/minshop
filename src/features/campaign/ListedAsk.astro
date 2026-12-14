@@ -1,0 +1,79 @@
+---
+// The public list of donors (owner, 2026-12-14). For a basket that reaches a
+// campaign level the box starts ticked, and that default is never taken as
+// consent: when the donor presses a payment button with the box still as the
+// page set it, a dialog asks them to CONFIRM, in the positive, that their data
+// may be published in the list. «Yes» (the default button) goes on with the
+// box ticked; «No» unticks it and goes on. A donor who ticked or unticked the
+// box with their own hand has answered already and is not asked.
+// Without JavaScript nothing can be asked, so the default tick itself is set
+// by DonorFields' script: the script-less page keeps the box empty.
+interface Props {
+  privacyHref: string | null;
+}
+const { privacyHref } = Astro.props;
+const { t } = Astro.locals.i18n;
+---
+
+<dialog
+  data-listed-ask
+  class="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-line bg-paper p-6 text-current shadow-2xl backdrop:bg-black/60"
+  aria-labelledby="listed-ask-title"
+>
+  <h2 id="listed-ask-title" class="text-2xl leading-snug">{t('benefit.cart.listedAsk.title')}</h2>
+  <p class="mt-2 text-muted">
+    {t('benefit.cart.listedAsk.text')}
+    {privacyHref && (
+      <Fragment>
+        {' '}
+        <a href={privacyHref} target="_blank" rel="noopener" class="border-b border-line hover:text-brand">{t('benefit.donor.privacy')}</a>
+      </Fragment>
+    )}
+  </p>
+  <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+    <button type="button" data-listed-no class="rounded-lg border border-line px-4 py-2.5 text-sm text-muted transition hover:border-brand">
+      {t('benefit.cart.listedAsk.no')}
+    </button>
+    <button type="button" data-listed-yes autofocus class="rounded-lg bg-brand px-5 py-2.5 text-sm font-medium text-on-brand transition hover:bg-brand-hover">
+      {t('benefit.cart.listedAsk.yes')}
+    </button>
+  </div>
+</dialog>
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-listed-ask]');
+  const box = document.querySelector<HTMLInputElement>('[data-donor-listed]');
+  if (dialog && box) {
+    // The donor's own click on the box is their answer.
+    box.addEventListener('click', () => (box.dataset.answered = '1'));
+    // Capture: asked before the free-donation question, which then follows.
+    document.addEventListener(
+      'submit',
+      (e) => {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement) || !form.contains(box)) return;
+        if (!box.checked || box.dataset.answered === '1') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const submitter = e.submitter;
+        const go = (consent: boolean) => {
+          box.dataset.answered = '1';
+          if (!consent) {
+            box.checked = false;
+            box.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          dialog.close();
+          form.requestSubmit(submitter instanceof HTMLElement ? submitter : undefined);
+        };
+        dialog.querySelector<HTMLElement>('[data-listed-yes]')!.onclick = () => go(true);
+        dialog.querySelector<HTMLElement>('[data-listed-no]')!.onclick = () => go(false);
+        dialog.showModal();
+      },
+      true,
+    );
+    // Escape or the backdrop: back to the form, nothing sent, asked again next time.
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+  }
+</script>

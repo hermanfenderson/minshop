@@ -48,6 +48,11 @@ export const benefit = {
   'benefit.cart.company.add': 'Aggiungo {amount} ed entro come azienda',
   'benefit.cart.company.move': 'Entro come azienda',
   'benefit.cart.company.addHint': 'Livello «{level}»: {total} in tutto.',
+  // Lista pubblica spuntata in partenza (chi raggiunge un livello): conferma esplicita prima di pagare.
+  'benefit.cart.listedAsk.title': 'Vuoi comparire tra i donatori?',
+  'benefit.cart.listedAsk.text': 'Confermi l’autorizzazione al trattamento dei tuoi dati per la pubblicazione del tuo nome nella lista pubblica dei donatori?',
+  'benefit.cart.listedAsk.yes': 'Sì, confermo',
+  'benefit.cart.listedAsk.no': 'No, procedi senza',
 
   'benefit.donor.heading': 'I tuoi dati per la ricevuta',
   'benefit.donor.intro': 'Emettiamo una ricevuta della donazione a tuo nome. Questi dati servono per la ricevuta e restano presso di noi.',

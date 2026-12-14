@@ -55,6 +55,11 @@ export const benefit = {
   'benefit.cart.company.add': 'I add {amount} and join as a company',
   'benefit.cart.company.move': 'I join as a company',
   'benefit.cart.company.addHint': '“{level}” level: {total} in all.',
+  // Public list ticked to start with (donors who reach a level): explicit confirmation before paying.
+  'benefit.cart.listedAsk.title': 'Would you like to appear among the donors?',
+  'benefit.cart.listedAsk.text': 'Do you confirm that we may process your data to publish your name in the public list of donors?',
+  'benefit.cart.listedAsk.yes': 'Yes, I confirm',
+  'benefit.cart.listedAsk.no': 'No, go on without',
 
   // Donor details, collected before payment for the receipt (R14)
   'benefit.donor.heading': 'Your details for the receipt',

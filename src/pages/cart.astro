@@ -19,6 +19,9 @@ import FreeDonation from '../features/benefit/FreeDonation.astro';
 import { findFreeDonationProduct, freeDonationLast } from '../features/benefit/freeDonation';
 import CartInvite from '../features/campaign/CartInvite.astro';
 import CompanyLevelAsk from '../features/campaign/CompanyLevelAsk.astro';
+import ListedAsk from '../features/campaign/ListedAsk.astro';
+import { getCampaignLevels, getOpenCampaign } from '../features/campaign/db';
+import { qualify } from '../features/campaign/levels';
 import { DONOR_FIELDS } from '../features/benefit/donor';
 
 // Cart switched off in Settings → browse-only catalog, no cart page.
@@ -73,6 +76,18 @@ const lineProblem = (l: (typeof lines)[number]) =>
       })
     : null;
 const error = Astro.url.searchParams.get('error');
+// The public list starts ticked for a basket that reaches a campaign level, as a
+// person or as a company (owner, 2026-12-14); ListedAsk then has it confirmed.
+const openCampaign = benefit && lines.length > 0 ? await getOpenCampaign(env.DB) : null;
+const campaignLevels = openCampaign ? await getCampaignLevels(env.DB, openCampaign) : [];
+const reachesLevel =
+  !!openCampaign &&
+  (['individual', 'company'] as const).some((audience) =>
+    qualify(
+      lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty })),
+      { levels: campaignLevels, freeDonationProductId: freeDonationProduct?.id ?? null, audience, excessCounts: openCampaign.excess_counts === 1 },
+    ),
+  );
 // The company dialog's two ways on come back here with the box still ticked.
 const donorDraft = { ...readDonorDraft(Astro.cookies), ...(Astro.url.searchParams.get('company') === '1' ? { [DONOR_FIELDS.company]: 'on' } : {}) };
 
@@ -270,6 +285,7 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
                   draft={donorDraft}
                   defaultCountry={Astro.request.headers.get('cf-ipcountry')}
                   privacyHref={settings?.benefitPrivacyHref ?? null}
+                  listedDefault={reachesLevel}
                 />
               )}
               {destination.showSelect && (
@@ -342,5 +358,6 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
   {benefit && lines.length > 0 && (
     <CompanyLevelAsk lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} />
   )}
+  {reachesLevel && <ListedAsk privacyHref={settings?.benefitPrivacyHref ?? null} />}
   {benefit && freeDonation && <FreeDonation id="free-donation-cart" product={freeDonation} currency={currency} capCents={benefit.capCents} />}
 </Layout>
