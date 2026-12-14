@@ -1,0 +1,69 @@
+---
+// The cart's campaign invite (owner, 2026-12-14): while a campaign is open, a
+// basket without a level reads how much more free donation reaches the first
+// level, with one button that sets the free donation to that amount; once the
+// excess reaches a level, it names that level instead. Persons' levels only: the
+// cart does not know yet whether the donor is a company.
+import { env } from 'cloudflare:workers';
+import { formatPrice } from '../../config';
+import { amountInputValue } from '../benefit/amount';
+import type { CartLine } from '../cart/cart';
+import type { Product } from '../products/db';
+import { getCampaignLevels, getOpenCampaign, levelNameMaps, pickLocalized } from './db';
+import { cartInvite } from './levels';
+
+interface Props {
+  lines: CartLine[];
+  freeProduct: Product | null;
+  freeLine: CartLine | null;
+  currency: string;
+  capCents: number;
+  compact?: boolean;
+}
+const { lines, freeProduct, freeLine, currency, capCents, compact = false } = Astro.props;
+const { t, intl } = Astro.locals.i18n;
+const locale = Astro.locals.contentLocale;
+const price = (cents: number) => formatPrice(cents, undefined, intl);
+
+const campaign = freeProduct ? await getOpenCampaign(env.DB) : null;
+const levels = campaign ? await getCampaignLevels(env.DB, campaign) : [];
+const invite = campaign
+  ? cartInvite(
+      lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty })),
+      { levels, freeDonationProductId: freeProduct!.id, audience: 'individual', excessCounts: campaign.excess_counts === 1 },
+    )
+  : null;
+const names = invite ? await levelNameMaps(env.DB, [invite.level.productId]) : null;
+const name = invite ? ((locale && names?.get(invite.level.productId)?.[locale]) || names?.get(invite.level.productId)?.['*'] || '') : '';
+const intro = campaign ? pickLocalized<{ invite?: string }>(campaign.texts, locale ?? '')?.invite?.trim() : null;
+// The free donation is one line of one unit: adding it again replaces its amount.
+const targetCents = invite?.kind === 'missing' ? (freeLine?.unitPriceCents ?? 0) + invite.missingCents : 0;
+const canRaise = invite?.kind === 'missing' && targetCents <= capCents && targetCents >= (freeProduct?.price_cents ?? 0);
+---
+
+{
+  invite && name && (
+    <aside class={`rounded-lg border border-brand/40 bg-brand/5 ${compact ? 'mt-4 px-4 py-3 text-sm' : 'mt-8 px-5 py-4'}`} data-campaign-invite={invite.kind}>
+      {intro && !compact && invite.kind === 'missing' && <p class="mb-2 text-sm text-muted">{intro}</p>}
+      {invite.kind === 'reached' ? (
+        <p>{t('benefit.cart.campaign.reached', { level: name })}</p>
+      ) : (
+        <Fragment>
+          <p>{t('benefit.cart.campaign.missing', { amount: price(invite.missingCents), level: name })}</p>
+          {canRaise && (
+            <form method="POST" action={Astro.locals.urls.href('/api/cart')} class="mt-3">
+              <input type="hidden" name="_action" value="add" />
+              <input type="hidden" name="product_id" value={freeProduct!.public_id} />
+              <input type="hidden" name="amount" value={amountInputValue(targetCents, currency)} />
+              <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover">
+                {freeLine
+                  ? t('benefit.cart.campaign.raise', { total: price(targetCents) })
+                  : t('benefit.cart.campaign.add', { amount: price(invite.missingCents) })}
+              </button>
+            </form>
+          )}
+        </Fragment>
+      )}
+    </aside>
+  )
+}

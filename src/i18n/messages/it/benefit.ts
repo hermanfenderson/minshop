@@ -22,6 +22,11 @@ export const benefit = {
   'benefit.cart.perks.invite': 'Vuoi aggiungere anche una donazione con omaggio?',
   'benefit.cart.perks.link': 'Vedi le donazioni con omaggio',
   'benefit.cart.free.add': 'Aggiungi e continua',
+  // Campagna aperta (R13): il carrello dice quanto manca a un livello, o quale ha già raggiunto.
+  'benefit.cart.campaign.missing': 'Con altri {amount} di donazione libera raggiungi il livello «{level}» della campagna.',
+  'benefit.cart.campaign.raise': 'Porta la donazione libera a {total}',
+  'benefit.cart.campaign.add': 'Aggiungi {amount} di donazione libera',
+  'benefit.cart.campaign.reached': 'Con questa donazione raggiungi il livello «{level}» della campagna.',
 
   'benefit.donor.heading': 'I tuoi dati per la ricevuta',
   'benefit.donor.intro': 'Emettiamo una ricevuta della donazione a tuo nome. Questi dati servono per la ricevuta e restano presso di noi.',

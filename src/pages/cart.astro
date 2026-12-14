@@ -17,6 +17,7 @@ import { readDonorDraft } from '../features/benefit/donorDraft';
 import DonorFields from '../features/benefit/DonorFields.astro';
 import FreeDonation from '../features/benefit/FreeDonation.astro';
 import { findFreeDonationProduct, freeDonationLast } from '../features/benefit/freeDonation';
+import CartInvite from '../features/campaign/CartInvite.astro';
 
 // Cart switched off in Settings → browse-only catalog, no cart page.
 if (!(Astro.locals.settings?.cartEnabled ?? true)) return Astro.redirect(Astro.locals.urls.home(), 302);
@@ -226,6 +227,10 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
             </li>
           ))}
         </ul>
+
+        {benefit && (
+          <CartInvite lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} />
+        )}
 
         {/* Checkout panel — full-width on mobile, right-aligned card on desktop.
             Subtotal on top, payment methods stacked beneath it. */}

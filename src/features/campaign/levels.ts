@@ -89,6 +89,33 @@ export function qualify(lines: readonly QualifyingLine[], opts: QualifyOptions):
 }
 
 /**
+ * The cart's invite (owner, 2026-12-14): while a campaign is open, a basket
+ * without a level is told what it takes to reach one. Above a threshold it has
+ * already reached that level ('reached'); below the lowest one, 'missing' says
+ * how much more free donation gets there. Null when the basket holds a level,
+ * when the campaign has no level for the audience, or when the excess does not
+ * count (then only a level product reaches a level, and the cart cannot say
+ * "add this much").
+ */
+export type CartInvite =
+  | { kind: 'reached'; level: CampaignLevel }
+  | { kind: 'missing'; level: CampaignLevel; missingCents: number };
+
+export function cartInvite(lines: readonly QualifyingLine[], opts: QualifyOptions): CartInvite | null {
+  if (!opts.excessCounts) return null;
+  const levelIds = new Set(opts.levels.map((l) => l.productId));
+  if (lines.some((l) => l.productId !== null && levelIds.has(l.productId))) return null;
+  const lowest = opts.levels
+    .filter((l) => l.audience === opts.audience)
+    .reduce<CampaignLevel | null>((a, b) => (!a || b.thresholdCents < a.thresholdCents ? b : a), null);
+  if (!lowest) return null;
+  const excess = excessCents(lines, opts.freeDonationProductId);
+  const reached = levelFor(opts.levels, opts.audience, excess);
+  if (reached) return { kind: 'reached', level: reached };
+  return { kind: 'missing', level: lowest, missingCents: lowest.thresholdCents - excess };
+}
+
+/**
  * What a qualification still gives after refunds. A refund is spread over the
  * order in proportion (shipping included in the order total), so a partial
  * refund of a mixed order takes its share from the campaign's part too.

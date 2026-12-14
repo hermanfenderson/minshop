@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cartInvite,
   excessCents,
   generateVoucherCode,
   levelFor,
@@ -156,5 +157,27 @@ describe('recoveredLevel (free donations made before the campaign)', () => {
 
   it('needs a free donation product', () => {
     expect(recoveredLevel([gift(5000)], null, levels, 'individual', 5000, 0)).toBeNull();
+  });
+});
+
+describe('cartInvite', () => {
+  const free = (cents: number) => ({ productId: GRATITUDE, priceCents: cents, minPriceCents: 100, quantity: 1 });
+
+  it('says how much is missing to the lowest level', () => {
+    expect(cartInvite([free(1000)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2000 });
+    // A perk at its minimum gives nothing; one paid above it gives the difference.
+    expect(cartInvite([tee(2500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 3000 });
+    expect(cartInvite([tee(3500), free(500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 1500 });
+  });
+
+  it('names the level already reached', () => {
+    expect(cartInvite([free(3000)], opts())).toEqual({ kind: 'reached', level: levels[0] });
+    expect(cartInvite([tee(2500), free(12000)], opts())).toEqual({ kind: 'reached', level: levels[1] });
+  });
+
+  it('is silent with a level in the basket, without the excess rule, or without levels', () => {
+    expect(cartInvite([{ productId: 1, priceCents: 3000, minPriceCents: 3000, quantity: 1 }, free(1000)], opts())).toBeNull();
+    expect(cartInvite([free(1000)], opts({ excessCounts: false }))).toBeNull();
+    expect(cartInvite([free(1000)], opts({ levels: levels.filter((l) => l.audience === 'company') }))).toBeNull();
   });
 });
