@@ -14,7 +14,8 @@ import { benefitRules, isSingleUnitContribution } from '../../features/benefit/m
 import { readContribution } from '../../features/benefit/amount';
 import { contributionError } from '../../features/benefit/messages';
 import { getConfig } from '../../config';
-import { levelAudiences, levelPublicIds } from '../../features/campaign/db';
+import { getCampaignLevels, getOpenCampaign, levelAudiences, levelOffers, levelPublicIds } from '../../features/campaign/db';
+import { settledLevelLine } from '../../features/campaign/levels';
 import { findFreeDonationProduct } from '../../features/benefit/freeDonation';
 
 export const prerender = false;
@@ -34,8 +35,12 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
   if (!settings.cartEnabled) {
     return partial ? new Response(null, { status: 204 }) : redirect(locals.urls.home(), 303);
   }
+  // Set by `settle` when a free donation joined the level: the cart then says so.
+  let summed = false;
   const done = () =>
-    partial ? new Response(null, { status: 204 }) : redirect(locals.urls.cart(), 303);
+    partial
+      ? new Response(null, { status: 204 })
+      : redirect(summed ? locals.urls.href('/cart?summed=1') : locals.urls.cart(), 303);
   const currency = getConfig().currency;
   const benefit = benefitRules(settings, currency);
 
@@ -64,6 +69,50 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
     };
   };
 
+  /**
+   * Crowdfunding (R13; owner, 2026-12-14): everything given to the campaign is
+   * summed, and the basket shows it. With a level in the basket the free
+   * donation joins its line, and the line's product becomes the level that
+   * amount reaches — so Roadie 30 € plus 70 € free reads «Fonico, 100 €», which
+   * is what the order earns (`qualify` sums the same way at settlement).
+   */
+  const settle = async () => {
+    const campaign = benefit ? await getOpenCampaign(env.DB) : null;
+    if (!campaign) return;
+    const levels = await getCampaignLevels(env.DB, campaign);
+    const offers = await levelOffers(env.DB, levels.map((l) => l.productId));
+    const byPublicId = new Map(levels.flatMap((l) => {
+      const publicId = offers.get(l.productId)?.publicId;
+      return publicId ? [[publicId, l] as const] : [];
+    }));
+    const free = await findFreeDonationProduct(env.DB);
+    let heldKey: string | null = null;
+    const freeKeys: string[] = [];
+    let freeCents = 0;
+    for (const key of Object.keys(cart)) {
+      const parsed = parseCartKey(key);
+      if (!parsed) continue;
+      if (byPublicId.has(parsed.productPublicId)) {
+        if (heldKey) return; // two levels: not a basket this rule settles
+        heldKey = key;
+      } else if (free?.public_id && parsed.productPublicId === free.public_id) {
+        freeKeys.push(key);
+        freeCents += (parsed.amountCents ?? free.price_cents) * cart[key];
+      }
+    }
+    const held = heldKey ? parseCartKey(heldKey) : null;
+    if (!heldKey || !held) return;
+    const bought = byPublicId.get(held.productPublicId)!;
+    const available = levels.filter((l) => offers.get(l.productId)?.available);
+    const next = settledLevelLine(bought, held.amountCents ?? bought.thresholdCents, freeCents, available, benefit!.capCents);
+    const publicId = next ? offers.get(next.level.productId)?.publicId : null;
+    if (!next || !publicId) return;
+    delete cart[heldKey];
+    for (const key of freeKeys) delete cart[key];
+    cart[cartKey(publicId, null, [], next.amountCents)] = 1;
+    summed = freeCents > 0;
+  };
+
   // ── amount (Benefit Mode): change the contribution of one line ───────────────
   if (action === 'amount' && benefit) {
     const key = String(form.get('key') ?? '');
@@ -84,6 +133,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
     delete cart[key];
     const next = cartKey(product.public_id, parsed.variantPublicId, [], amount.cents);
     cart[next] = Math.min((cart[next] ?? 0) + qty, isSingleUnitContribution(product) ? 1 : CART_QTY_MAX);
+    await settle();
     writeCart(cookies, cart, url.protocol === 'https:');
     return done();
   }
@@ -178,6 +228,7 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
     } else {
       cart[key] = Math.min((cart[key] ?? 0) + 1, CART_QTY_MAX);
     }
+    await settle();
     writeCart(cookies, cart, url.protocol === 'https:');
     return done();
   }

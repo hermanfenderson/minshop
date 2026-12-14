@@ -9,6 +9,7 @@ import {
   netQualifyingCents,
   normalizeVoucherCode,
   qualify,
+  settledLevelLine,
   recoveredLevel,
   voucherStillValid,
   type CampaignLevel,
@@ -164,26 +165,68 @@ describe('recoveredLevel (free donations made before the campaign)', () => {
 describe('cartInvite', () => {
   const free = (cents: number) => ({ productId: GRATITUDE, priceCents: cents, minPriceCents: 100, quantity: 1 });
 
-  it('offers the first level, full, when the free donation is below it', () => {
-    expect(cartInvite([free(1000)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2000, amountCents: 3000 });
-    expect(cartInvite([tee(2500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 3000, amountCents: 3000 });
-    // What was given above a perk's minimum does not shorten the way: the level is full.
-    expect(cartInvite([tee(3500), free(500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2500, amountCents: 3000 });
+  it('offers the first level in place of a free donation below it', () => {
+    expect(cartInvite([free(1000)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 2000, via: 'level' });
+    expect(cartInvite([tee(2500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 3000, via: 'level' });
   });
 
-  it('turns a free donation that reaches a level into that level, at the same amount', () => {
-    expect(cartInvite([free(4500)], opts())).toEqual({ kind: 'reached', level: levels[0], amountCents: 4500 });
-    expect(cartInvite([tee(2500), free(12000)], opts())).toEqual({ kind: 'reached', level: levels[1], amountCents: 12000 });
+  it('asks only for what is missing when a perk was paid above its minimum', () => {
+    // 10 € above the tee + 5 € free: 15 € more reach the 30 € level, through the free donation.
+    expect(cartInvite([tee(3500), free(500)], opts())).toEqual({ kind: 'missing', level: levels[0], missingCents: 1500, via: 'free', freeCents: 2000 });
+    // Without the excess rule the tee's extra does not count: the level, full.
+    expect(cartInvite([tee(3500), free(500)], opts({ excessCounts: false }))).toEqual({ kind: 'missing', level: levels[0], missingCents: 2500, via: 'level' });
   });
 
-  it('names the level the excess alone reaches, with nothing to swap', () => {
-    expect(cartInvite([tee(6000), free(500)], opts())).toEqual({ kind: 'excess', level: levels[0] });
-    expect(cartInvite([tee(6000), free(500)], opts({ excessCounts: false }))?.kind).toBe('missing');
+  it('turns a free donation that is a level into that level, at the same amount', () => {
+    expect(cartInvite([free(4500)], opts())).toEqual({ kind: 'reached', level: levels[0], swapCents: 4500 });
+    expect(cartInvite([tee(2500), free(12000)], opts())).toEqual({ kind: 'reached', level: levels[1], swapCents: 12000 });
+    expect(cartInvite([free(4500)], opts({ excessCounts: false }))).toEqual({ kind: 'reached', level: levels[0], swapCents: 4500 });
+  });
+
+  it('never proposes a swap that would name a lower level than the order earns', () => {
+    // 70 € above the tee + 30 € free = the 100 € level: no «switch to the 30 € one».
+    expect(cartInvite([tee(9500), free(3000)], opts())).toEqual({ kind: 'reached', level: levels[1], swapCents: null });
+    expect(cartInvite([tee(6000), free(500)], opts())).toEqual({ kind: 'reached', level: levels[0], swapCents: null });
   });
 
   it('is silent with a level in the basket or without levels for the audience', () => {
     expect(cartInvite([{ productId: 1, priceCents: 3000, minPriceCents: 3000, quantity: 1 }, free(1000)], opts())).toBeNull();
     expect(cartInvite([free(1000)], opts({ levels: levels.filter((l) => l.audience === 'company') }))).toBeNull();
+  });
+});
+
+describe('everything given is summed', () => {
+  const free = (cents: number) => ({ productId: GRATITUDE, priceCents: cents, minPriceCents: 100, quantity: 1 });
+  const level = (productId: number, cents: number) => ({ productId, priceCents: cents, minPriceCents: cents, quantity: 1 });
+
+  it('a level plus a free donation is one gift: 30 + 70 = the 100 € level', () => {
+    expect(qualify([level(1, 3000), free(7000)], opts())).toEqual({ source: 'level', level: levels[1], qualifyingCents: 10000 });
+    // The same 100 € as a free donation alone.
+    expect(qualify([free(10000)], opts())).toMatchObject({ level: levels[1], qualifyingCents: 10000 });
+  });
+
+  it('a level paid above the next threshold is the next level', () => {
+    expect(qualify([level(1, 15000)], opts())).toEqual({ source: 'level', level: levels[1], qualifyingCents: 15000 });
+  });
+
+  it('what is given above a perk counts with a level only when the excess rule is on', () => {
+    expect(qualify([level(1, 3000), tee(9500)], opts())).toEqual({ source: 'level', level: levels[1], qualifyingCents: 10000 });
+    expect(qualify([level(1, 3000), tee(9500)], opts({ excessCounts: false }))).toEqual({ source: 'level', level: levels[0], qualifyingCents: 3000 });
+  });
+
+  it('stays within the audience of the level bought, and never below it', () => {
+    expect(qualify([level(11, 25000), free(30000)], opts())).toEqual({ source: 'level', level: levels[4], qualifyingCents: 55000 });
+    expect(qualify([level(2, 5000)], opts())?.level).toEqual(levels[1]);
+  });
+
+  it('settles the basket on one level line', () => {
+    expect(settledLevelLine(levels[0], 3000, 7000, levels, 1000000)).toEqual({ level: levels[1], amountCents: 10000 });
+    expect(settledLevelLine(levels[0], 3000, 1000, levels, 1000000)).toEqual({ level: levels[0], amountCents: 4000 });
+    expect(settledLevelLine(levels[0], 10000, 0, levels, 1000000)).toEqual({ level: levels[1], amountCents: 10000 });
+    expect(settledLevelLine(levels[0], 3000, 0, levels, 1000000)).toBeNull();
+    // A level that cannot be bought now is not moved to; the cap leaves the lines apart.
+    expect(settledLevelLine(levels[0], 10000, 0, [levels[0], levels[2]], 1000000)).toBeNull();
+    expect(settledLevelLine(levels[0], 3000, 7000, levels, 9000)).toBeNull();
   });
 });
 

@@ -72,8 +72,11 @@ const { t } = Astro.locals.i18n;
       true,
     );
     // Escape or the backdrop: back to the form, nothing sent, asked again next time.
+    // The backdrop only: a click in the dialog's own padding also lands on it.
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      const r = dialog.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (e.target === dialog && !inside) dialog.close();
     });
   }
 </script>

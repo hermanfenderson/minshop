@@ -3,12 +3,16 @@
  * campaign. Pure, so settlement, the cart's invite and the tests read the rule
  * the same way. Money is integer minor units throughout.
  *
- * - An order with a level product reaches that level ('level'), and gives the
- *   campaign what was paid for the level lines.
+ * - Everything an order gives the campaign is ALWAYS summed (owner,
+ *   2026-12-14): the level lines, the whole free donation and, when the excess
+ *   rule is on, what was given above the perks' minimums.
+ * - An order with a level product reaches the highest level of that audience
+ *   the sum reaches, never below the one bought ('level'): Roadie 30 € plus a
+ *   70 € free donation is a 100 € gift, i.e. the 100 € level.
  * - An order without one may still reach a level through the excess rule
- *   (owner, 2026-12-08): what was given above the perks' minimums, plus the
- *   whole free donation, counts as the highest level whose threshold it meets.
- *   A 25 € perk paid 55 € gives 30 € → the 30 € level.
+ *   (owner, 2026-12-08): the same sum, without a level line, counts as the
+ *   highest level whose threshold it meets. A 25 € perk paid 55 € gives 30 € →
+ *   the 30 € level.
  */
 
 export type Audience = 'individual' | 'company';
@@ -70,16 +74,28 @@ export function excessCents(lines: readonly QualifyingLine[], freeDonationProduc
   return total;
 }
 
+/** The whole free donation in `lines`. */
+export function freeDonationCents(lines: readonly QualifyingLine[], freeDonationProductId: number | null): number {
+  if (freeDonationProductId === null) return 0;
+  return excessCents(lines.filter((l) => l.productId === freeDonationProductId), freeDonationProductId);
+}
+
 export function qualify(lines: readonly QualifyingLine[], opts: QualifyOptions): Qualification | null {
   const byProduct = new Map(opts.levels.map((l) => [l.productId, l]));
   const levelLines = lines.filter((l) => l.productId !== null && byProduct.has(l.productId));
+  const free = freeDonationCents(lines, opts.freeDonationProductId);
+  const others = lines.filter((l) => !levelLines.includes(l));
   if (levelLines.length > 0) {
     // One level per order is the cart's rule; should two ever arrive, the
-    // highest threshold names the level and every level line still counts.
-    const level = levelLines
+    // highest threshold is the one bought and every level line still counts.
+    const bought = levelLines
       .map((l) => byProduct.get(l.productId as number) as CampaignLevel)
       .reduce((a, b) => (b.thresholdCents > a.thresholdCents ? b : a));
-    const qualifyingCents = levelLines.reduce((sum, l) => sum + l.priceCents * Math.max(0, l.quantity), 0);
+    const paid = levelLines.reduce((sum, l) => sum + l.priceCents * Math.max(0, l.quantity), 0);
+    const above = excessCents(others, opts.freeDonationProductId) - free;
+    const qualifyingCents = paid + free + (opts.excessCounts ? above : 0);
+    const reached = levelFor(opts.levels, bought.audience, qualifyingCents);
+    const level = reached && reached.thresholdCents > bought.thresholdCents ? reached : bought;
     return { source: 'level', level, qualifyingCents };
   }
   if (!opts.excessCounts) return null;
@@ -89,22 +105,46 @@ export function qualify(lines: readonly QualifyingLine[], opts: QualifyOptions):
 }
 
 /**
+ * The basket's one level line once everything is summed (owner, 2026-12-14):
+ * the free donation joins it and the level's PRODUCT is the highest one of the
+ * same audience that amount reaches, so the basket always shows the level the
+ * order will earn. `available` are the levels that can be bought now. Null =
+ * nothing to change (or the sum would pass the cap: the lines stay apart and
+ * settlement still sums them).
+ */
+export function settledLevelLine(
+  bought: CampaignLevel,
+  levelCents: number,
+  freeCents: number,
+  available: readonly CampaignLevel[],
+  capCents: number,
+): { level: CampaignLevel; amountCents: number } | null {
+  const amountCents = levelCents + freeCents;
+  if (amountCents > capCents) return null;
+  const reached = levelFor(available, bought.audience, amountCents);
+  const level = reached && reached.thresholdCents > bought.thresholdCents ? reached : bought;
+  if (level.productId === bought.productId && freeCents === 0) return null;
+  return { level, amountCents };
+}
+
+/**
  * The cart's invite (owner, 2026-12-14): while a campaign is open, a basket
- * without a level is offered one, and taking it REPLACES the free donation
- * with the level's product (the level is then "full": it never leans on what
- * was given above a perk's minimum).
- * - 'missing': the free donation is below the first level; `missingCents` is
- *   what it takes, and the level goes in at its threshold.
- * - 'reached': the free donation alone reaches `level`; it goes in at the same
- *   amount, so the total does not change.
- * - 'excess': only the excess rule reaches `level` (perks paid above their
- *   minimum): the order earns it as it stands, nothing to swap.
+ * without a level is told where it stands, on the same sum settlement uses.
+ * - 'reached': the sum already reaches `level`. `swapCents` is set when the
+ *   free donation alone is that level: it can then become the level's product
+ *   at the same amount, so the basket shows it (the total does not change).
+ *   Otherwise the order earns the level as it stands, nothing to swap.
+ * - 'missing': `missingCents` more reach the first level. With nothing given
+ *   above a perk's minimum the level's product takes the free donation's place
+ *   at its threshold (`via: 'level'`); otherwise the free donation is raised by
+ *   what is missing (`via: 'free'`, `freeCents` = its new amount) and the excess
+ *   rule does the rest — never a proposal that costs more than it needs to.
  * Null when the basket holds a level or the campaign has none for the audience.
  */
 export type CartInvite =
-  | { kind: 'missing'; level: CampaignLevel; missingCents: number; amountCents: number }
-  | { kind: 'reached'; level: CampaignLevel; amountCents: number }
-  | { kind: 'excess'; level: CampaignLevel };
+  | { kind: 'reached'; level: CampaignLevel; swapCents: number | null }
+  | { kind: 'missing'; level: CampaignLevel; missingCents: number; via: 'level' }
+  | { kind: 'missing'; level: CampaignLevel; missingCents: number; via: 'free'; freeCents: number };
 
 export function cartInvite(lines: readonly QualifyingLine[], opts: QualifyOptions): CartInvite | null {
   const levelIds = new Set(opts.levels.map((l) => l.productId));
@@ -113,15 +153,19 @@ export function cartInvite(lines: readonly QualifyingLine[], opts: QualifyOption
     .filter((l) => l.audience === opts.audience)
     .reduce<CampaignLevel | null>((a, b) => (!a || b.thresholdCents < a.thresholdCents ? b : a), null);
   if (!lowest) return null;
-  const free = excessCents(
-    lines.filter((l) => opts.freeDonationProductId !== null && l.productId === opts.freeDonationProductId),
-    opts.freeDonationProductId,
-  );
-  const byFree = levelFor(opts.levels, opts.audience, free);
-  if (byFree) return { kind: 'reached', level: byFree, amountCents: free };
-  const byExcess = opts.excessCounts ? levelFor(opts.levels, opts.audience, excessCents(lines, opts.freeDonationProductId)) : null;
-  if (byExcess) return { kind: 'excess', level: byExcess };
-  return { kind: 'missing', level: lowest, missingCents: lowest.thresholdCents - free, amountCents: lowest.thresholdCents };
+  const free = freeDonationCents(lines, opts.freeDonationProductId);
+  const above = opts.excessCounts ? excessCents(lines, opts.freeDonationProductId) - free : 0;
+  // Without the excess rule a free donation earns nothing by itself: only its
+  // swap for the level's product does.
+  const reached = levelFor(opts.levels, opts.audience, opts.excessCounts ? free + above : free);
+  if (reached) {
+    const byFree = levelFor(opts.levels, opts.audience, free);
+    return { kind: 'reached', level: reached, swapCents: byFree?.productId === reached.productId ? free : null };
+  }
+  const missingCents = lowest.thresholdCents - free - above;
+  return above > 0
+    ? { kind: 'missing', level: lowest, missingCents, via: 'free', freeCents: free + missingCents }
+    : { kind: 'missing', level: lowest, missingCents, via: 'level' };
 }
 
 /**

@@ -530,7 +530,7 @@ export async function levelPublicIds(db: D1Database): Promise<string[]> {
 export function wallNameOf(donorJson: string | null): string | null {
   const donor = readStoredDonor(donorJson);
   if (!donor?.listed) return null;
-  return (donor.kind === 'company' ? donor.name : donor.displayName)?.trim() || null;
+  return (donor.kind === 'company' ? donor.displayName || donor.name : donor.displayName)?.trim() || null;
 }
 
 /** The confirmed map point of a company that asked for one, or null. */
@@ -541,7 +541,8 @@ export function mapPointOf(
   const donor = readStoredDonor(donorJson);
   if (donor?.kind !== 'company' || !donor.place || point.map_lat === null || point.map_lng === null) return null;
   return {
-    name: donor.name,
+    // The public name: the one the company chose for the list, else its legal name.
+    name: donor.displayName?.trim() || donor.name,
     address: point.map_address || donor.place.address,
     website: donor.place.website,
     lat: point.map_lat,

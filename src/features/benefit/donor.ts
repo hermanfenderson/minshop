@@ -33,7 +33,7 @@ export interface Donor {
   /** Consent to appear in the public supporter list (R13). */
   listed: boolean;
   /** The name shown in that list (a person's first and last name unless they typed
-   *  another); null when not listed. Companies show `name`. */
+   *  another); null when not listed. A company's is its chosen name, null = show `name`. */
   displayName: string | null;
   /** A company that asked to appear on the festival map of supporters (R13,
    *  Mauro 2026-12-12: «quando sarai in città cerca le aziende che hanno
@@ -177,7 +177,9 @@ export function parseDonor(get: (name: string) => unknown): DonorResult {
       vatNumber: vat || null,
       address,
       listed: truthy(get(DONOR_FIELDS.listed)),
-      displayName: null,
+      // A company may be listed under its sign rather than its legal name
+      // (owner, 2026-12-14); left empty, the legal name shows.
+      displayName: truthy(get(DONOR_FIELDS.listed)) ? clean(get(DONOR_FIELDS.displayName)) || null : null,
       // The map is opt-in; the place defaults to the registered address.
       place: truthy(get(DONOR_FIELDS.mapped))
         ? {

@@ -69,7 +69,7 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
   <fieldset class="grid grid-cols-2 gap-3" data-donor-org>
     <label class={`${label} col-span-2`}>
       {t('benefit.donor.companyName')}
-      <input name={F.companyName} value={draft[F.companyName] ?? ''} autocomplete="organization" class={input} data-required />
+      <input name={F.companyName} value={draft[F.companyName] ?? ''} autocomplete="organization" class={input} data-required data-company-name />
     </label>
     <label class={label}>
       {t('benefit.donor.vat')}
@@ -133,7 +133,7 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
   <label class={label} data-donor-display>
     {t('benefit.donor.displayName')}
     <input name={F.displayName} value={draft[F.displayName] ?? ''} class={input} data-donor-display-name />
-    <span class="mt-1 block text-xs normal-case tracking-normal text-faint">{t('benefit.donor.displayNameHint')}</span>
+    <span class="mt-1 block text-xs normal-case tracking-normal text-faint" data-display-hint data-person={t('benefit.donor.displayNameHint')} data-company={t('benefit.donor.displayNameHintCompany')}>{t(company ? 'benefit.donor.displayNameHintCompany' : 'benefit.donor.displayNameHint')}</span>
   </label>
 </fieldset>
 
@@ -156,8 +156,10 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
       for (const el of box.querySelectorAll('[data-required]')) el.required = !el.closest('fieldset[disabled]');
       const tax = person.querySelector('[data-tax-code]');
       if (tax) tax.required = !isCompany && country.value === 'IT';
-      // The name matters only to someone who asked to be listed; a company is listed by its name.
-      if (display) display.hidden = isCompany || !listed?.checked;
+      // The name matters only to someone who asked to be listed.
+      if (display) display.hidden = !listed?.checked;
+      const hint = box.querySelector('[data-display-hint]');
+      if (hint) hint.textContent = isCompany ? hint.dataset.company : hint.dataset.person;
       // The map is for companies; its place fields only once they asked for it.
       const map = box.querySelector('[data-donor-map]');
       if (map) map.hidden = map.disabled = !isCompany;
@@ -165,7 +167,10 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
       if (place) place.hidden = !isCompany || !box.querySelector('[data-donor-mapped]')?.checked;
       // The name the server falls back to, shown as the field's hint.
       const shown = box.querySelector('[data-donor-display-name]');
-      if (shown) shown.placeholder = [...person.querySelectorAll('[autocomplete="given-name"], [autocomplete="family-name"]')].map((el) => el.value.trim()).filter(Boolean).join(' ');
+      if (shown)
+        shown.placeholder = isCompany
+          ? (org.querySelector('[data-company-name]')?.value.trim() ?? '')
+          : [...person.querySelectorAll('[autocomplete="given-name"], [autocomplete="family-name"]')].map((el) => el.value.trim()).filter(Boolean).join(' ');
     };
     box.addEventListener('change', sync);
     box.addEventListener('input', sync);

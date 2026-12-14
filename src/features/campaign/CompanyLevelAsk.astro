@@ -73,7 +73,7 @@ const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transi
             <input type="hidden" name="_action" value="add" />
             <input type="hidden" name="product_id" value={freeProduct.public_id} />
             <input type="hidden" name="amount" value={String(freeCents / units)} />
-            <input type="hidden" data-then-remove value={held!.key} />
+            <input type="hidden" data-first-remove value={held!.key} />
             <button type="submit" class={`${choice} h-full w-full`}>
               <strong class="block">{t('benefit.cart.company.free')}</strong>
               <span class="text-muted">{t('benefit.cart.company.freeHint', { amount: price(held!.unitPriceCents) })}</span>
@@ -111,8 +111,11 @@ const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transi
     dialog.addEventListener('close', () => {
       if (!dialog.dataset.going) untick();
     });
+    // The backdrop only: a click in the dialog's own padding also lands on it.
     dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) dialog.close();
+      const r = dialog.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (e.target === dialog && !inside) dialog.close();
     });
     dialog.querySelector('[data-company-not]')?.addEventListener('click', () => dialog.close());
     for (const form of dialog.querySelectorAll<HTMLFormElement>('[data-company-step]')) {
@@ -123,9 +126,10 @@ const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transi
           fetch(dialog.dataset.cart!, { method: 'POST', headers: { 'x-partial': '1' }, body });
         const fields = new URLSearchParams();
         for (const el of form.querySelectorAll<HTMLInputElement>('input[name]')) fields.set(el.name, el.value);
-        await post(fields);
-        const gone = form.querySelector<HTMLInputElement>('[data-then-remove]')?.value;
+        // The level leaves first: a free donation added beside it would join it.
+        const gone = form.querySelector<HTMLInputElement>('[data-first-remove]')?.value;
         if (gone) await post(new URLSearchParams({ _action: 'remove', key: gone }));
+        await post(fields);
         // Back to the cart with the company box still ticked.
         location.assign(dialog.dataset.back!);
       });

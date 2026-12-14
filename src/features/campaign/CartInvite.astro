@@ -18,7 +18,7 @@ import type { CartLine } from '../cart/cart';
 import type { Product } from '../products/db';
 import ProductImage from '../products/ProductImage.astro';
 import { getCampaignLevels, getOpenCampaign, levelNameMaps, levelOffers, pickLocalized } from './db';
-import { cartInvite, chooserSteps, levelFor, type Audience } from './levels';
+import { cartInvite, chooserSteps, levelFor, qualify, type Audience } from './levels';
 
 interface Props {
   lines: CartLine[];
@@ -28,8 +28,10 @@ interface Props {
   capCents: number;
   /** The donor already said they are a company: the invite offers the company levels. */
   company?: boolean;
+  /** The cart has just joined a free donation to the level: say so. */
+  summed?: boolean;
 }
-const { lines, freeProduct, freeLine, currency, capCents, company = false } = Astro.props;
+const { lines, freeProduct, freeLine, currency, capCents, company = false, summed = false } = Astro.props;
 const { t, intl } = Astro.locals.i18n;
 const locale = Astro.locals.contentLocale;
 const price = (cents: number) => formatPrice(cents, undefined, intl);
@@ -77,22 +79,36 @@ const actionKey = held ? 'benefit.cart.campaign.change' : freeLine ? 'benefit.ca
 
 // Without a level: one proposal per audience, so the box can follow the
 // «Are you a company?» tick both ways without a reload (owner, 2026-12-14).
+// A proposal never costs more than the level needs, and never names a level
+// below the one the order already earns (see `cartInvite`).
+const basket = lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty }));
+const rule = (aud: Audience) => ({ levels: all, freeDonationProductId: freeProduct!.id, audience: aud, excessCounts: campaign!.excess_counts === 1 });
 const proposals = held || !campaign
   ? []
   : (['individual', 'company'] as const).flatMap((aud) => {
-      const invite = cartInvite(
-        lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty })),
-        { levels: all, freeDonationProductId: freeProduct!.id, audience: aud, excessCounts: campaign.excess_counts === 1 },
-      );
+      const invite = cartInvite(basket, rule(aud));
       if (!invite) return [];
-      const amountCents = invite.kind === 'excess' ? 0 : invite.amountCents;
+      const level = nameOf(invite.level.productId);
       const proposed = levelsOf(aud).find((lv) => lv.productId === invite.level.productId) ?? null;
+      // What the button posts: the level's product in place of the free
+      // donation, or a higher free donation (the excess rule does the rest).
+      const post =
+        invite.kind === 'reached'
+          ? invite.swapCents !== null && proposed
+            ? { productId: proposed.publicId, amountCents: invite.swapCents, replaceFree: true, label: t('benefit.cart.campaign.swap', { level, total: price(invite.swapCents) }) }
+            : null
+          : invite.via === 'level'
+            ? proposed && { productId: proposed.publicId, amountCents: invite.level.thresholdCents, replaceFree: true, label: t(freeLine ? 'benefit.cart.campaign.swap' : 'benefit.cart.campaign.take', { level, total: price(invite.level.thresholdCents) }) }
+            : freeProduct?.public_id
+              ? { productId: freeProduct.public_id, amountCents: invite.freeCents, replaceFree: false, label: t('benefit.cart.campaign.raise', { amount: price(invite.missingCents) }) }
+              : null;
+      if (invite.kind === 'missing' && (!post || post.amountCents > capCents)) return [];
       const text =
         invite.kind === 'missing'
-          ? t(freeLine ? 'benefit.cart.campaign.missing' : 'benefit.cart.campaign.start', { amount: price(invite.missingCents), level: nameOf(invite.level.productId) })
-          : t(invite.kind === 'reached' ? 'benefit.cart.campaign.reached' : 'benefit.cart.campaign.excess', { level: nameOf(invite.level.productId) });
-      if (invite.kind !== 'excess' && (!proposed || amountCents > capCents)) return [];
-      return [{ aud, invite, amountCents, proposed, text }];
+          ? t(basket.length > 0 && (freeLine || invite.via === 'free') ? 'benefit.cart.campaign.missing' : 'benefit.cart.campaign.start', { amount: price(invite.missingCents), level })
+          : t(post ? 'benefit.cart.campaign.reached' : 'benefit.cart.campaign.excess', { level });
+      const note = !post ? null : post.replaceFree ? (freeLine ? t('benefit.cart.campaign.swapNote') : null) : t('benefit.cart.campaign.raiseNote');
+      return [{ aud, invite, proposed, post: post && post.amountCents <= capCents ? post : null, text, note }];
     });
 
 // With a level: the chooser, set on it.
@@ -100,11 +116,20 @@ const levels = held ? levelsOf(audience) : [];
 const startCents = held ? held.unitPriceCents : 0;
 const start = levelFor(levels, audience, startCents);
 const show = !!held && levels.length > 0 && !!start;
-const heldAt = held ? levels.findIndex((lv) => lv.productId === held.product.id) : -1;
-const above = heldAt >= 0 ? (levels[heldAt + 1] ?? null) : null;
+// Everything given is summed (owner, 2026-12-14): the level and the amount
+// the ORDER earns, which a perk paid above its minimum can lift past the line.
+const earned = held && campaign ? qualify(basket, rule(audience)) : null;
+const earnedCents = earned?.qualifyingCents ?? startCents;
+const earnedAt = earned ? levels.findIndex((lv) => lv.productId === earned.level.productId) : -1;
+const above = earnedAt >= 0 ? (levels[earnedAt + 1] ?? null) : null;
 const steps = show ? chooserSteps(levels.map((lv) => lv.thresholdCents), units, capCents) : [];
+const lifted = !!held && !!earned && earned.level.productId !== held.product.id;
 const headline = held
-  ? `${t('benefit.cart.campaign.has', { level: nameOf(held.product.id) })} ${above ? t('benefit.cart.campaign.more', { price: price(above.thresholdCents - held.unitPriceCents), level: above.name }) : t('benefit.cart.campaign.moreTop')}`
+  ? [
+      summed ? t('benefit.cart.campaign.summed', { total: price(held.unitPriceCents), level: nameOf(held.product.id) }) : t('benefit.cart.campaign.has', { level: nameOf(held.product.id) }),
+      lifted ? t('benefit.cart.campaign.lifted', { total: price(earnedCents), level: nameOf(earned!.level.productId) }) : '',
+      above && above.thresholdCents > earnedCents ? t('benefit.cart.campaign.more', { price: price(above.thresholdCents - earnedCents), level: above.name }) : t('benefit.cart.campaign.moreTop'),
+    ].filter(Boolean).join(' ')
   : '';
 const position = (cents: number) => (steps.length > 1 ? steps.indexOf(cents) / (steps.length - 1) : 0);
 // A company level in the basket and the company box unticked afterwards: the
@@ -124,23 +149,23 @@ const asPerson =
       data-invite-for={p.aud}
       hidden={p.aud !== audience}
     >
-      {p.proposed?.imageKey && p.invite.kind !== 'excess' && (
+      {p.proposed?.imageKey && (
         <ProductImage imageKey={p.proposed.imageKey} alt="" usage="card" sizes="112px" class="h-auto w-28 shrink-0 -rotate-2 rounded drop-shadow-lg" />
       )}
       <div class="min-w-0 flex-1 basis-64">
         {/* The admin's invite text speaks of the persons' first level. */}
         {intro && p.invite.kind === 'missing' && p.aud === 'individual' && <p class="mb-2 text-sm text-muted">{intro}</p>}
         <p>{p.text}</p>
-        {p.invite.kind !== 'excess' && p.proposed && (
+        {p.post && (
           <form method="POST" action={Astro.locals.urls.href('/api/cart')} class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-invite-form>
             <input type="hidden" name="_action" value="add" />
-            <input type="hidden" name="product_id" value={p.proposed.publicId} />
-            <input type="hidden" name="amount" value={String(p.amountCents / units)} />
-            <input type="hidden" name="replace_free" value="1" />
+            <input type="hidden" name="product_id" value={p.post.productId} />
+            <input type="hidden" name="amount" value={String(p.post.amountCents / units)} />
+            {p.post.replaceFree && <input type="hidden" name="replace_free" value="1" />}
             <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover">
-              {t(actionKey, { level: p.proposed.name, total: price(p.amountCents) })}
+              {p.post.label}
             </button>
-            {freeLine && <span class="text-xs text-muted">{t('benefit.cart.campaign.swapNote')}</span>}
+            {p.note && <span class="text-xs text-muted">{p.note}</span>}
           </form>
         )}
       </div>

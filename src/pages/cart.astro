@@ -88,6 +88,11 @@ const reachesLevel =
       { levels: campaignLevels, freeDonationProductId: freeDonationProduct?.id ?? null, audience, excessCounts: openCampaign.excess_counts === 1 },
     ),
   );
+// With a level in the basket the chooser is the way to give more (a free
+// donation would join the level anyway): the «add a free donation?» question
+// is not asked on top of it.
+const levelHeld = lines.some((l) => campaignLevels.some((lv) => lv.productId === l.product.id));
+const askFreeDonation = levelHeld ? null : freeDonation;
 // The company dialog's two ways on come back here with the box still ticked.
 const donorDraft = { ...readDonorDraft(Astro.cookies), ...(Astro.url.searchParams.get('company') === '1' ? { [DONOR_FIELDS.company]: 'on' } : {}) };
 
@@ -248,7 +253,7 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
         </ul>
 
         {benefit && (
-          <CartInvite lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} company={donorDraft[DONOR_FIELDS.company] === 'on'} />
+          <CartInvite lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} company={donorDraft[DONOR_FIELDS.company] === 'on'} summed={Astro.url.searchParams.get('summed') === '1'} />
         )}
 
         {/* Checkout panel — full-width on mobile, right-aligned card on desktop.
@@ -277,7 +282,7 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
               method="POST"
               action={Astro.locals.urls.href('/api/checkout')}
               class="mt-4 space-y-2"
-              data-free-donation-ask={benefit && freeDonation ? 'free-donation-cart' : undefined}
+              data-free-donation-ask={benefit && askFreeDonation ? 'free-donation-cart' : undefined}
             >
               <input type="hidden" name="source" value="cart" />
               {benefit && (
@@ -359,5 +364,5 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
     <CompanyLevelAsk lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} />
   )}
   {reachesLevel && <ListedAsk privacyHref={settings?.benefitPrivacyHref ?? null} />}
-  {benefit && freeDonation && <FreeDonation id="free-donation-cart" product={freeDonation} currency={currency} capCents={benefit.capCents} />}
+  {benefit && askFreeDonation && <FreeDonation id="free-donation-cart" product={askFreeDonation} currency={currency} capCents={benefit.capCents} />}
 </Layout>
