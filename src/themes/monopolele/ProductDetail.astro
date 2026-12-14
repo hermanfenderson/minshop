@@ -2,6 +2,7 @@
 import type { ProductDetailModel, ProductPurchaseModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import ProductGallery from '../../features/storefront/controls/ProductGallery.astro';
+import { taxAudienceOf, taxNote } from './taxNote';
 import ProductPurchaseForm from '../../features/storefront/controls/ProductPurchaseForm.astro';
 import { storefrontI18n, type I18n } from '../../features/storefront/controls/i18n';
 
@@ -150,6 +151,7 @@ const formI18n: I18n = plainDonation
       ]}
     >
       <ProductPurchaseForm model={purchase} i18n={formI18n} />
+      <p class="mt-4 text-xs leading-relaxed text-faint" data-tax-note>{taxNote(i18n.locale, taxAudienceOf(model.name, model.categories.map((c) => c.href)))}</p>
     </div>
   </div>
 </div>
