@@ -22,6 +22,11 @@ const { t, locale } = Astro.locals.i18n;
 const countries = countryOptions(locale);
 const country = (draft[F.country] ?? defaultCountry ?? '').toUpperCase();
 const company = draft[F.company] === 'on';
+// The public list is on by default (owner, 2026-12-14) and off only for whoever
+// unticks it: a draft saved at checkout without it means they did. The company
+// tick alone is not such a draft (the cart sets it on its own after the dialog).
+const answered = Object.keys(draft).some((name) => name !== F.company);
+const listed = answered ? draft[F.listed] === 'on' : true;
 const input =
   'mt-1 w-full rounded-md border border-line bg-transparent px-3 py-2 text-sm normal-case tracking-normal text-ink focus:border-brand focus:outline-none';
 const label = 'block text-xs uppercase tracking-widest text-muted';
@@ -99,7 +104,7 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
   </div>
 
   <label class="flex items-center gap-2 text-sm">
-    <input type="checkbox" name={F.listed} checked={draft[F.listed] === 'on'} class="h-4 w-4 accent-brand" data-donor-listed />
+    <input type="checkbox" name={F.listed} checked={listed} class="h-4 w-4 accent-brand" data-donor-listed />
     {t('benefit.donor.listed')}
   </label>
   <!-- Companies only: the festival map of supporters (R13, Mauro 2026-12-12). -->
