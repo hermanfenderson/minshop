@@ -87,6 +87,29 @@ the costs directly with one of the campaign levels.*
   unless Mauro says otherwise, voucher and counter. Example: a 25 € t-shirt
   paid 55 € → 30 € above → Friend. Computed per order over the non-campaign
   lines.
+- **Everything is always summed (Mauro, 2026-12-14; supersedes "in an order
+  without a level" above and "the excess does not count beside a level").**
+  What an order gives the campaign is one sum: the level line, the whole free
+  donation and, when the excess rule is on, what is given above the perks'
+  minimums. With a level in the order the voucher names the **highest level of
+  the same audience that sum reaches, never below the one bought**, and the
+  counter takes the whole sum. Roadie 30 € + 70 € free donation = Fonico,
+  +100 €, exactly as a 100 € free donation alone.
+- **The basket shows the sum.** The cart keeps one level line: a free donation
+  added beside a level joins it, the line's product becomes the level the
+  amount reaches, and the cart says so («Abbiamo sommato…»). Typing a higher
+  amount on a level line moves it to the level that amount reaches. With a
+  level in the basket the «add a free donation?» question at payment is not
+  asked; the chooser is the way to give more.
+- **The cart's invite** (basket without a level) never proposes less than the
+  order already earns: a free donation that is a level by itself can become
+  that level's product at the same amount; when a perk paid above its minimum
+  already counts, the invite asks only for what is missing, as a higher free
+  donation.
+- **Public list (Mauro, 2026-12-14):** for a basket that reaches a level the
+  box starts ticked (by script only) and a dialog asks to confirm it in the
+  positive before payment; a company may choose the name shown (its sign),
+  else its legal name; the same name goes on the map.
 - Shown: total, number of donors (orders that reached a level), goal and
   percentage when public, days to closing, milestones with status.
 
