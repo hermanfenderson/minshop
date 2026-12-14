@@ -37,6 +37,11 @@ export const benefit = {
   'benefit.cart.campaign.swap': 'Switch to “{level}”: {total}',
   'benefit.cart.campaign.take': 'Add “{level}”: {total}',
   'benefit.cart.campaign.swapNote': 'The level takes the place of the freewill donation.',
+  'benefit.cart.campaign.has': 'You are in the campaign at the “{level}” level. You can move up whenever you like.',
+  'benefit.cart.campaign.question': 'How much would you like to give?',
+  'benefit.cart.campaign.hint': 'Type the amount or use the slider',
+  'benefit.cart.campaign.from': 'from {price}',
+  'benefit.cart.campaign.change': 'Change to “{level}”: {total}',
 
   // Donor details, collected before payment for the receipt (R14)
   'benefit.donor.heading': 'Your details for the receipt',

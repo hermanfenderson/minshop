@@ -1,18 +1,23 @@
 ---
-// The cart's campaign invite (owner, 2026-12-14): while a campaign is open, a
-// basket without a level is offered one, shown with its picture (the pass).
-// Taking it puts the level's product in the basket IN PLACE of the free
-// donation: at its threshold when the free donation was below it, at the same
-// amount when it already reached it. Persons' levels only: the cart does not
+// The cart's campaign panel (owner, 2026-12-14): while a campaign is open, a
+// basket without a level is offered one through the same chooser as the
+// campaign page: one amount, typed or set with a slider, and the level that
+// amount reaches, with its picture (the pass) and what it gives. Taking it puts
+// the level's product in the basket IN PLACE of the free donation. It opens on
+// the first level when the free donation is below it, on the level the free
+// donation already reaches otherwise. With a level in the basket the panel
+// stays, set on it, so the donor sees they can move up.
+// Without JavaScript the levels show as cards, each with its own button.
+// Persons' levels unless the basket holds a company level: the cart does not
 // know yet whether the donor is a company.
 import { env } from 'cloudflare:workers';
 import { formatPrice } from '../../config';
-import { amountInputValue } from '../benefit/amount';
+import { minorUnitsPerMajor } from '../../money.ts';
 import type { CartLine } from '../cart/cart';
 import type { Product } from '../products/db';
 import ProductImage from '../products/ProductImage.astro';
-import { getCampaignLevels, getOpenCampaign, levelNameMaps, pickLocalized } from './db';
-import { cartInvite } from './levels';
+import { getCampaignLevels, getOpenCampaign, levelNameMaps, levelOffers, pickLocalized } from './db';
+import { cartInvite, chooserSteps, levelFor } from './levels';
 
 interface Props {
   lines: CartLine[];
@@ -25,52 +30,254 @@ const { lines, freeProduct, freeLine, currency, capCents } = Astro.props;
 const { t, intl } = Astro.locals.i18n;
 const locale = Astro.locals.contentLocale;
 const price = (cents: number) => formatPrice(cents, undefined, intl);
+const units = minorUnitsPerMajor(currency);
+const symbol =
+  new Intl.NumberFormat('en', { style: 'currency', currency: currency.toUpperCase(), currencyDisplay: 'narrowSymbol' })
+    .formatToParts(0)
+    .find((part) => part.type === 'currency')?.value ?? currency.toUpperCase();
 
 const campaign = freeProduct ? await getOpenCampaign(env.DB) : null;
-const levels = campaign ? await getCampaignLevels(env.DB, campaign) : [];
-const invite = campaign
-  ? cartInvite(
-      lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty })),
-      { levels, freeDonationProductId: freeProduct!.id, audience: 'individual', excessCounts: campaign.excess_counts === 1 },
-    )
-  : null;
-const product = invite
-  ? await env.DB.prepare('SELECT public_id, image_key, active FROM products WHERE id = ?')
-      .bind(invite.level.productId)
-      .first<{ public_id: string | null; image_key: string | null; active: number }>()
-  : null;
-const names = invite ? await levelNameMaps(env.DB, [invite.level.productId]) : null;
-const name = invite ? ((locale && names?.get(invite.level.productId)?.[locale]) || names?.get(invite.level.productId)?.['*'] || '') : '';
+const all = campaign ? await getCampaignLevels(env.DB, campaign) : [];
+const held = lines.find((l) => all.some((lv) => lv.productId === l.product.id)) ?? null;
+const audience = all.find((lv) => lv.productId === held?.product.id)?.audience ?? 'individual';
+const invite =
+  campaign && !held
+    ? cartInvite(
+        lines.map((l) => ({ productId: l.product.id, priceCents: l.unitPriceCents, minPriceCents: l.minimumCents, quantity: l.qty })),
+        { levels: all, freeDonationProductId: freeProduct!.id, audience, excessCounts: campaign.excess_counts === 1 },
+      )
+    : null;
+
+const ids = all.filter((lv) => lv.audience === audience).map((lv) => lv.productId);
+const [names, offers, pictures] =
+  held || invite
+    ? await Promise.all([
+        levelNameMaps(env.DB, ids),
+        levelOffers(env.DB, ids),
+        env.DB.prepare(`SELECT id, image_key FROM products WHERE id IN (${ids.map(() => '?').join(', ')})`)
+          .bind(...ids)
+          .all<{ id: number; image_key: string | null }>(),
+      ])
+    : [null, null, null];
+const nameOf = (id: number) => (locale && names?.get(id)?.[locale]) || names?.get(id)?.['*'] || '';
+const levels = all
+  .filter((lv) => lv.audience === audience && lv.thresholdCents <= capCents)
+  .map((lv) => {
+    const offer = offers?.get(lv.productId);
+    const gives = offer?.gives ?? {};
+    return {
+      ...lv,
+      name: nameOf(lv.productId),
+      publicId: offer?.available ? offer.publicId : null,
+      imageKey: pictures?.results?.find((r) => r.id === lv.productId)?.image_key ?? null,
+      gives: (locale && gives[locale]) || gives['*'] || Object.values(gives)[0] || [],
+    };
+  })
+  .filter((lv) => lv.name && lv.publicId)
+  .sort((a, b) => a.thresholdCents - b.thresholdCents);
+
+// Where the chooser opens, and whether it has anything to offer at all.
+const startCents = held ? held.unitPriceCents : invite && invite.kind !== 'excess' ? invite.amountCents : 0;
+const start = levelFor(levels, audience, startCents);
+const show = levels.length > 0 && !!start;
+const steps = show ? chooserSteps(levels.map((lv) => lv.thresholdCents), units, capCents) : [];
 const intro = campaign ? pickLocalized<{ invite?: string }>(campaign.texts, locale ?? '')?.invite?.trim() : null;
-const swap = invite && invite.kind !== 'excess' && product?.active === 1 && product.public_id && invite.amountCents <= capCents ? invite : null;
+const headline = held
+  ? t('benefit.cart.campaign.has', { level: nameOf(held.product.id) })
+  : invite?.kind === 'missing'
+    ? t(freeLine ? 'benefit.cart.campaign.missing' : 'benefit.cart.campaign.start', { amount: price(invite.missingCents), level: nameOf(invite.level.productId) })
+    : invite
+      ? t(invite.kind === 'reached' ? 'benefit.cart.campaign.reached' : 'benefit.cart.campaign.excess', { level: nameOf(invite.level.productId) })
+      : '';
+const actionKey = held ? 'benefit.cart.campaign.change' : freeLine ? 'benefit.cart.campaign.swap' : 'benefit.cart.campaign.take';
+const position = (cents: number) => (steps.length > 1 ? steps.indexOf(cents) / (steps.length - 1) : 0);
 ---
 
 {
-  invite && name && (
-    <aside class="mt-8 flex flex-wrap items-center gap-5 rounded-lg border border-brand/40 bg-brand/5 px-5 py-4" data-campaign-invite={invite.kind}>
-      {product?.image_key && (
-        <ProductImage imageKey={product.image_key} alt="" usage="thumbnail" sizes="96px" class="h-auto w-24 shrink-0 -rotate-3 rounded drop-shadow-lg" />
-      )}
-      <div class="min-w-0 flex-1 basis-64">
-        {intro && invite.kind === 'missing' && <p class="mb-2 text-sm text-muted">{intro}</p>}
-        <p>
-          {invite.kind === 'missing'
-            ? t(freeLine ? 'benefit.cart.campaign.missing' : 'benefit.cart.campaign.start', { amount: price(invite.missingCents), level: name })
-            : t(invite.kind === 'reached' ? 'benefit.cart.campaign.reached' : 'benefit.cart.campaign.excess', { level: name })}
-        </p>
-        {swap && (
-          <form method="POST" action={Astro.locals.urls.href('/api/cart')} class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-            <input type="hidden" name="_action" value="add" />
-            <input type="hidden" name="product_id" value={product!.public_id} />
-            <input type="hidden" name="amount" value={amountInputValue(swap.amountCents, currency)} />
-            <input type="hidden" name="replace_free" value="1" />
-            <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover">
-              {t(freeLine ? 'benefit.cart.campaign.swap' : 'benefit.cart.campaign.take', { level: name, total: price(swap.amountCents) })}
-            </button>
-            {freeLine && <span class="text-xs text-muted">{t('benefit.cart.campaign.swapNote')}</span>}
-          </form>
-        )}
-      </div>
+  invite?.kind === 'excess' && (
+    <aside class="mt-8 rounded-lg border border-brand/40 bg-brand/5 px-5 py-4" data-campaign-invite="excess">
+      <p>{headline}</p>
     </aside>
   )
 }
+{
+  show && invite?.kind !== 'excess' && (
+    <aside
+      class="campaign-chooser mt-8 rounded-lg border border-brand/40 bg-brand/5 px-5 py-5"
+      data-campaign-invite={held ? 'held' : invite!.kind}
+      data-campaign-chooser
+      data-steps={JSON.stringify(steps.map((c) => c / units))}
+      data-start={startCents / units}
+      data-held={held ? held.unitPriceCents / units : undefined}
+      data-currency={currency.toUpperCase()}
+      data-label={t(actionKey, { level: '{level}', total: '{total}' })}
+    >
+      {intro && invite?.kind === 'missing' && <p class="mb-2 text-sm text-muted">{intro}</p>}
+      <p>{headline}</p>
+
+      {/* Shown by the script: one amount for all the levels. */}
+      <div data-chooser-controls hidden class="mt-4">
+        <p class="text-sm">
+          <strong>{t('benefit.cart.campaign.question')}</strong>{' '}
+          <span class="text-muted">{t('benefit.cart.campaign.hint')}</span>
+        </p>
+        <p class="mt-1 flex flex-wrap items-baseline gap-x-3">
+          <label class="inline-flex items-baseline gap-1 border-b-2 border-dashed border-line text-4xl font-semibold focus-within:border-brand">
+            <input
+              data-chooser-amount
+              type="number"
+              inputmode="numeric"
+              step="1"
+              min={levels[0].thresholdCents / units}
+              max={Math.floor(capCents / units)}
+              aria-label={t('benefit.cart.campaign.question')}
+              class="campaign-chooser-number w-[4ch] bg-transparent p-0 text-right tabular-nums focus:outline-none"
+            />
+            <span aria-hidden="true">{symbol}</span>
+          </label>
+          <span class="text-muted" data-chooser-level />
+        </p>
+        <div class="relative mb-16 mt-2">
+          <input data-chooser-range type="range" min="0" max={steps.length - 1} step="1" aria-label={t('benefit.cart.campaign.question')} class="m-0 h-8 w-full accent-brand" />
+          <div class="absolute inset-x-0 top-9">
+            {levels.map((lv, i) => (
+              <button
+                type="button"
+                data-chooser-mark={lv.thresholdCents / units}
+                class={`campaign-chooser-mark absolute w-24 text-xs leading-tight opacity-60 ${i === 0 ? 'text-left' : '-translate-x-1/2 text-center'}`}
+                style={`left:calc(.5rem + (100% - 1rem) * ${position(lv.thresholdCents)}${i === 0 ? ' - .5rem' : ''})`}
+              >
+                <b class="block text-sm">{lv.name}</b>
+                {price(lv.thresholdCents)}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <ul class="mt-4 grid gap-4" data-chooser-levels>
+        {levels.map((lv) => (
+          <li
+            class="flex flex-wrap items-start gap-5 rounded-lg bg-brand/5 p-4"
+            data-chooser-card
+            data-threshold={lv.thresholdCents / units}
+            data-name={lv.name}
+          >
+            {lv.imageKey && (
+              <ProductImage imageKey={lv.imageKey} alt="" usage="card" sizes="144px" class="h-auto w-36 shrink-0 -rotate-2 rounded drop-shadow-lg" />
+            )}
+            <div class="min-w-0 flex-1 basis-56">
+              <h3 class="text-2xl font-semibold">{lv.name}</h3>
+              <p class="text-sm text-muted">{t('benefit.cart.campaign.from', { price: price(lv.thresholdCents) })}</p>
+              {lv.gives.length > 0 && (
+                <Fragment>
+                  <p class="mt-3 text-xs uppercase tracking-widest text-muted">{t('benefit.voucher.gives')}</p>
+                  <ul class="mt-1 list-disc space-y-0.5 pl-5 text-sm">
+                    {lv.gives.map((g) => <li>{g}</li>)}
+                  </ul>
+                </Fragment>
+              )}
+              {held?.product.id === lv.productId ? null : (
+                <form method="POST" action={Astro.locals.urls.href('/api/cart')} class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1" data-chooser-form>
+                  <input type="hidden" name="_action" value="add" />
+                  <input type="hidden" name="product_id" value={lv.publicId} />
+                  <input type="hidden" name="amount" value={String(Math.max(lv.thresholdCents, start?.productId === lv.productId ? startCents : 0) / units)} />
+                  {!held && <input type="hidden" name="replace_free" value="1" />}
+                  <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover">
+                    {t(actionKey, { level: lv.name, total: price(Math.max(lv.thresholdCents, start?.productId === lv.productId ? startCents : 0)) })}
+                  </button>
+                  {!held && freeLine && <span class="text-xs text-muted">{t('benefit.cart.campaign.swapNote')}</span>}
+                </form>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {/* The level already held has no form of its own: this one moves its amount. */}
+      {held && (
+        <form method="POST" action={Astro.locals.urls.href('/api/cart')} class="mt-4" data-chooser-held hidden>
+          <input type="hidden" name="_action" value="add" />
+          <input type="hidden" name="product_id" value={levels.find((lv) => lv.productId === held.product.id)?.publicId} />
+          <input type="hidden" name="amount" value={String(held.unitPriceCents / units)} />
+          <button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-hover" />
+        </form>
+      )}
+    </aside>
+  )
+}
+
+<style is:global>
+  .campaign-chooser-number { -moz-appearance: textfield; appearance: textfield; }
+  .campaign-chooser-number::-webkit-inner-spin-button,
+  .campaign-chooser-number::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .campaign-chooser-mark::before { content: ''; display: block; width: 2px; height: 0.5rem; background: currentColor; margin: 0 auto 0.25rem; }
+  .campaign-chooser-mark.text-left::before { margin-left: 0.45rem; }
+  .campaign-chooser-mark[data-on] { opacity: 1; color: var(--color-brand); }
+</style>
+
+<script>
+  // One amount drives the whole panel: the level it reaches is the only card
+  // shown, and that card's form carries the amount.
+  for (const root of document.querySelectorAll<HTMLElement>('[data-campaign-chooser]')) {
+    const steps: number[] = JSON.parse(root.dataset.steps || '[]');
+    const cards = [...root.querySelectorAll<HTMLElement>('[data-chooser-card]')];
+    const field = root.querySelector<HTMLInputElement>('[data-chooser-amount]');
+    const range = root.querySelector<HTMLInputElement>('[data-chooser-range]');
+    const controls = root.querySelector<HTMLElement>('[data-chooser-controls]');
+    const heldForm = root.querySelector<HTMLFormElement>('[data-chooser-held]');
+    if (!steps.length || !cards.length || !field || !range || !controls) continue;
+    const money = new Intl.NumberFormat(document.documentElement.lang || undefined, {
+      style: 'currency',
+      currency: root.dataset.currency || 'EUR',
+      maximumFractionDigits: 0,
+    });
+    const held = root.dataset.held ? Number(root.dataset.held) : null;
+    const min = Number(cards[0].dataset.threshold);
+    const max = Number(field.max) || Infinity;
+    let amount = Number(root.dataset.start) || min;
+    const render = () => {
+      const card = cards.filter((c) => Number(c.dataset.threshold) <= amount).at(-1) ?? cards[0];
+      for (const c of cards) c.hidden = c !== card;
+      const at = steps.findIndex((v) => v >= amount);
+      range.value = String(at < 0 ? steps.length - 1 : at);
+      if (document.activeElement !== field) field.value = String(amount);
+      field.style.width = `${Math.max(2, field.value.length) + 0.2}ch`;
+      root.querySelector('[data-chooser-level]')!.textContent = `→ ${card.dataset.name}`;
+      for (const m of root.querySelectorAll<HTMLElement>('[data-chooser-mark]')) {
+        m.toggleAttribute('data-on', m.dataset.chooserMark === card.dataset.threshold);
+      }
+      const label = (root.dataset.label || '').replace('{level}', card.dataset.name || '').replace('{total}', money.format(amount));
+      const form = card.querySelector<HTMLFormElement>('[data-chooser-form]');
+      if (form) {
+        form.querySelector<HTMLInputElement>('input[name=amount]')!.value = String(amount);
+        form.querySelector('button')!.textContent = label;
+      }
+      // The level in the basket: its button appears once the amount moves.
+      if (heldForm) {
+        heldForm.hidden = !!form || amount === held;
+        heldForm.querySelector<HTMLInputElement>('input[name=amount]')!.value = String(amount);
+        heldForm.querySelector('button')!.textContent = label;
+      }
+    };
+    field.addEventListener('input', () => {
+      const v = Math.floor(Number(field.value));
+      if (Number.isFinite(v) && v >= min) {
+        amount = Math.min(v, max);
+        render();
+      }
+    });
+    field.addEventListener('blur', () => render());
+    range.addEventListener('input', () => {
+      amount = steps[Number(range.value)];
+      render();
+    });
+    for (const m of root.querySelectorAll<HTMLElement>('[data-chooser-mark]')) {
+      m.addEventListener('click', () => {
+        amount = Number(m.dataset.chooserMark);
+        render();
+      });
+    }
+    controls.hidden = false;
+    render();
+  }
+</script>

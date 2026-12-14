@@ -30,6 +30,11 @@ export const benefit = {
   'benefit.cart.campaign.swap': 'Passa a «{level}»: {total}',
   'benefit.cart.campaign.take': 'Aggiungi «{level}»: {total}',
   'benefit.cart.campaign.swapNote': 'Il livello prende il posto della donazione libera.',
+  'benefit.cart.campaign.has': 'Sei nella campagna con il livello «{level}». Puoi salire quando vuoi.',
+  'benefit.cart.campaign.question': 'Quanto vuoi donare?',
+  'benefit.cart.campaign.hint': 'Scrivi la cifra o sposta il cursore',
+  'benefit.cart.campaign.from': 'da {price}',
+  'benefit.cart.campaign.change': 'Cambia in «{level}»: {total}',
 
   'benefit.donor.heading': 'I tuoi dati per la ricevuta',
   'benefit.donor.intro': 'Emettiamo una ricevuta della donazione a tuo nome. Questi dati servono per la ricevuta e restano presso di noi.',

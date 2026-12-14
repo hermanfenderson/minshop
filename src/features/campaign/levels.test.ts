@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cartInvite,
+  chooserSteps,
   excessCents,
   generateVoucherCode,
   levelFor,
@@ -183,5 +184,15 @@ describe('cartInvite', () => {
   it('is silent with a level in the basket or without levels for the audience', () => {
     expect(cartInvite([{ productId: 1, priceCents: 3000, minPriceCents: 3000, quantity: 1 }, free(1000)], opts())).toBeNull();
     expect(cartInvite([free(1000)], opts({ levels: levels.filter((l) => l.audience === 'company') }))).toBeNull();
+  });
+});
+
+describe('chooserSteps', () => {
+  it('runs from the first threshold to twice the last, through every threshold', () => {
+    expect(chooserSteps([3000, 10000, 25000], 100, 1000000)).toEqual([3000, 4000, 5000, 7500, 10000, 15000, 20000, 25000, 30000, 40000, 50000]);
+  });
+  it('keeps an odd threshold and stops at the cap', () => {
+    expect(chooserSteps([3500, 10000], 100, 12000)).toEqual([3500, 4000, 5000, 7500, 10000]);
+    expect(chooserSteps([], 100, 12000)).toEqual([]);
   });
 });

@@ -125,6 +125,22 @@ export function cartInvite(lines: readonly QualifyingLine[], opts: QualifyOption
 }
 
 /**
+ * The amounts the cart's level chooser steps through with its slider: round
+ * figures from the first threshold to twice the last (so the top level can be
+ * exceeded too), plus every threshold, never above the cap. Minor units.
+ */
+const ROUND_STEPS = [10, 20, 30, 40, 50, 75, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 3000, 5000, 10000];
+
+export function chooserSteps(thresholdsCents: readonly number[], unitsPerMajor: number, capCents: number): number[] {
+  if (thresholdsCents.length === 0) return [];
+  const min = Math.min(...thresholdsCents);
+  const top = Math.max(...thresholdsCents);
+  const upTo = Math.min(capCents, Math.max(top * 2, min * 4));
+  const round = ROUND_STEPS.map((v) => v * unitsPerMajor).filter((v) => v >= min && v <= upTo);
+  return [...new Set([...round, ...thresholdsCents.filter((v) => v <= capCents)])].sort((a, b) => a - b);
+}
+
+/**
  * What a qualification still gives after refunds. A refund is spread over the
  * order in proportion (shipping included in the order total), so a partial
  * refund of a mixed order takes its share from the campaign's part too.
