@@ -11,7 +11,7 @@ export type TaxAudience = 'person' | 'company' | 'both';
 const NOTE = {
   it: {
     person: 'Per chi paga le tasse in Italia le donazioni sono detraibili al 30% (fino a 30.000 € l’anno) o, in alternativa, deducibili fino al 10% del reddito complessivo.',
-    company: 'Per le aziende le donazioni sono deducibili nel limite del 10% del reddito complessivo dichiarato.',
+    company: 'Per le imprese le donazioni sono deducibili nel limite del 10% del reddito complessivo dichiarato.',
   },
   en: {
     person: 'If you pay taxes in Italy, donations give you a 30% tax credit (up to €30,000 a year) or, alternatively, a deduction of up to 10% of your total income.',
@@ -30,5 +30,5 @@ export function taxNote(locale: string, audience: TaxAudience = 'both'): string 
  */
 export function taxAudienceOf(name: string, categoryHrefs: readonly string[]): TaxAudience {
   if (!categoryHrefs.some((href) => /\/categories\/campa(?:gna|ign)-/.test(href))) return 'both';
-  return /compan|aziend/i.test(name) ? 'company' : 'person';
+  return /compan|aziend|impres/i.test(name) ? 'company' : 'person';
 }

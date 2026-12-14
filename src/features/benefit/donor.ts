@@ -36,7 +36,7 @@ export interface Donor {
    *  another); null when not listed. A company's is its chosen name, null = show `name`. */
   displayName: string | null;
   /** A company that asked to appear on the festival map of supporters (R13,
-   *  Mauro 2026-12-12: «quando sarai in città cerca le aziende che hanno
+   *  Mauro 2026-12-12: «quando sarai in città cerca le imprese che hanno
    *  sostenuto il festival»): the place visitors can go to (its shop or office,
    *  when different from the registered address) and its website. Absent for
    *  people and for companies that did not ask; the admin confirms the point
