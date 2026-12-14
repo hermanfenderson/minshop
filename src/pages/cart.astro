@@ -18,6 +18,8 @@ import DonorFields from '../features/benefit/DonorFields.astro';
 import FreeDonation from '../features/benefit/FreeDonation.astro';
 import { findFreeDonationProduct, freeDonationLast } from '../features/benefit/freeDonation';
 import CartInvite from '../features/campaign/CartInvite.astro';
+import CompanyLevelAsk from '../features/campaign/CompanyLevelAsk.astro';
+import { DONOR_FIELDS } from '../features/benefit/donor';
 
 // Cart switched off in Settings → browse-only catalog, no cart page.
 if (!(Astro.locals.settings?.cartEnabled ?? true)) return Astro.redirect(Astro.locals.urls.home(), 302);
@@ -71,6 +73,8 @@ const lineProblem = (l: (typeof lines)[number]) =>
       })
     : null;
 const error = Astro.url.searchParams.get('error');
+// The company dialog's two ways on come back here with the box still ticked.
+const donorDraft = { ...readDonorDraft(Astro.cookies), ...(Astro.url.searchParams.get('company') === '1' ? { [DONOR_FIELDS.company]: 'on' } : {}) };
 
 // Destination pre-selector for Stripe's hosted checkout: Stripe shows a static
 // rate list set before it knows the address, so let the shopper pick the country
@@ -229,7 +233,7 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
         </ul>
 
         {benefit && (
-          <CartInvite lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} />
+          <CartInvite lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} company={donorDraft[DONOR_FIELDS.company] === 'on'} />
         )}
 
         {/* Checkout panel — full-width on mobile, right-aligned card on desktop.
@@ -263,7 +267,7 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
               <input type="hidden" name="source" value="cart" />
               {benefit && (
                 <DonorFields
-                  draft={readDonorDraft(Astro.cookies)}
+                  draft={donorDraft}
                   defaultCountry={Astro.request.headers.get('cf-ipcountry')}
                   privacyHref={settings?.benefitPrivacyHref ?? null}
                 />
@@ -335,5 +339,8 @@ const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homeP
       </Fragment>
     )
   }
+  {benefit && lines.length > 0 && (
+    <CompanyLevelAsk lines={lines} freeProduct={freeDonationProduct} freeLine={freeLine} currency={currency} capCents={benefit.capCents} />
+  )}
   {benefit && freeDonation && <FreeDonation id="free-donation-cart" product={freeDonation} currency={currency} capCents={benefit.capCents} />}
 </Layout>

@@ -44,6 +44,17 @@ export const benefit = {
   'benefit.cart.campaign.hint': 'Type the amount or use the slider',
   'benefit.cart.campaign.from': 'from {price}',
   'benefit.cart.campaign.change': 'Change to “{level}”: {total}',
+  // A person's level in the basket and «Are you a company?» ticked: three ways on.
+  'benefit.cart.company.title': 'For companies, the “{campaign}” campaign starts at {price}.',
+  'benefit.cart.company.titlePlain': 'For companies, the campaign starts at {price}.',
+  'benefit.cart.company.lead': 'Your basket holds “{level}” at {amount}, a level meant for individuals. How would you like to go on?',
+  'benefit.cart.company.not': 'I am not a company',
+  'benefit.cart.company.notHint': 'I give as a person and stay “{level}”.',
+  'benefit.cart.company.free': 'I give as a company, without a level',
+  'benefit.cart.company.freeHint': 'Your {amount} become a freewill donation from the company.',
+  'benefit.cart.company.add': 'I add {amount} and join as a company',
+  'benefit.cart.company.move': 'I join as a company',
+  'benefit.cart.company.addHint': '“{level}” level: {total} in all.',
 
   // Donor details, collected before payment for the receipt (R14)
   'benefit.donor.heading': 'Your details for the receipt',

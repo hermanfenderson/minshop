@@ -1,0 +1,135 @@
+---
+// A person's level in the basket and «Are you a company?» ticked (owner,
+// 2026-12-14): rather than a refusal at checkout, a dialog says where the
+// company levels start and offers three ways on, from left to right: not a
+// company after all (unticks the box), turn the level into a free donation of
+// the same amount, or move to the first company level (or the one the amount
+// already reaches). Closing the dialog unticks the box, so the basket is never
+// left in a state checkout refuses. Without JavaScript checkout's own message
+// still explains.
+import { env } from 'cloudflare:workers';
+import { formatPrice } from '../../config';
+import { minorUnitsPerMajor } from '../../money.ts';
+import type { CartLine } from '../cart/cart';
+import type { Product } from '../products/db';
+import { getCampaignLevels, getOpenCampaign, levelNameMaps, levelOffers, pickLocalized } from './db';
+import { levelFor } from './levels';
+
+interface Props {
+  lines: CartLine[];
+  freeProduct: Product | null;
+  freeLine: CartLine | null;
+  currency: string;
+  capCents: number;
+}
+const { lines, freeProduct, freeLine, currency, capCents } = Astro.props;
+const { t, intl } = Astro.locals.i18n;
+const locale = Astro.locals.contentLocale;
+const price = (cents: number) => formatPrice(cents, undefined, intl);
+const units = minorUnitsPerMajor(currency);
+
+const campaign = await getOpenCampaign(env.DB);
+const all = campaign ? await getCampaignLevels(env.DB, campaign) : [];
+const held = lines.find((l) => all.some((lv) => lv.productId === l.product.id && lv.audience === 'individual')) ?? null;
+const company = all.filter((lv) => lv.audience === 'company').sort((a, b) => a.thresholdCents - b.thresholdCents);
+// The company level this amount already reaches, or the first one.
+const target = held ? (levelFor(company, 'company', held.unitPriceCents) ?? company[0] ?? null) : null;
+const offer = target ? (await levelOffers(env.DB, [target.productId])).get(target.productId) : null;
+const names = target ? await levelNameMaps(env.DB, [target.productId]) : null;
+const targetName = target ? (locale && names?.get(target.productId)?.[locale]) || names?.get(target.productId)?.['*'] || '' : '';
+const targetCents = held && target ? Math.max(target.thresholdCents, held.unitPriceCents) : 0;
+const missingCents = held ? targetCents - held.unitPriceCents : 0;
+const freeCents = held ? held.unitPriceCents + (freeLine?.unitPriceCents ?? 0) : 0;
+const campaignName = campaign ? pickLocalized<{ name?: string }>(campaign.texts, locale ?? '')?.name?.trim() : null;
+const ask = !!(held && target && offer?.available && offer.publicId && targetCents <= capCents && company[0]);
+const action = Astro.locals.urls.href('/api/cart');
+const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transition hover:border-brand';
+---
+
+{
+  ask && (
+    <dialog
+      data-company-level-ask
+      data-cart={action}
+      data-back={Astro.locals.urls.href('/cart?company=1')}
+      class="m-auto max-h-[92vh] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-line bg-paper p-6 text-current shadow-2xl backdrop:bg-black/60"
+      aria-labelledby="company-level-ask-title"
+    >
+      <h2 id="company-level-ask-title" class="text-2xl leading-snug">
+        {campaignName
+          ? t('benefit.cart.company.title', { campaign: campaignName, price: price(company[0].thresholdCents) })
+          : t('benefit.cart.company.titlePlain', { price: price(company[0].thresholdCents) })}
+      </h2>
+      <p class="mt-2 text-muted">
+        {t('benefit.cart.company.lead', { level: held!.product.name, amount: price(held!.unitPriceCents) })}
+      </p>
+      <div class="mt-6 grid gap-3 sm:grid-cols-3">
+        <button type="button" class={choice} data-company-not>
+          <strong class="block">{t('benefit.cart.company.not')}</strong>
+          <span class="text-muted">{t('benefit.cart.company.notHint', { level: held!.product.name })}</span>
+        </button>
+        {freeProduct?.public_id && freeCents <= capCents && (
+          <form data-company-step>
+            <input type="hidden" name="_action" value="add" />
+            <input type="hidden" name="product_id" value={freeProduct.public_id} />
+            <input type="hidden" name="amount" value={String(freeCents / units)} />
+            <input type="hidden" data-then-remove value={held!.key} />
+            <button type="submit" class={`${choice} h-full w-full`}>
+              <strong class="block">{t('benefit.cart.company.free')}</strong>
+              <span class="text-muted">{t('benefit.cart.company.freeHint', { amount: price(held!.unitPriceCents) })}</span>
+            </button>
+          </form>
+        )}
+        <form data-company-step>
+          <input type="hidden" name="_action" value="add" />
+          <input type="hidden" name="product_id" value={offer!.publicId} />
+          <input type="hidden" name="amount" value={String(targetCents / units)} />
+          <button type="submit" class="h-full w-full rounded-lg bg-brand px-4 py-3 text-left text-sm text-on-brand transition hover:bg-brand-hover">
+            <strong class="block">
+              {missingCents > 0 ? t('benefit.cart.company.add', { amount: price(missingCents) }) : t('benefit.cart.company.move', { level: targetName })}
+            </strong>
+            <span class="opacity-80">{t('benefit.cart.company.addHint', { level: targetName, total: price(targetCents) })}</span>
+          </button>
+        </form>
+      </div>
+    </dialog>
+  )
+}
+
+<script>
+  const dialog = document.querySelector<HTMLDialogElement>('[data-company-level-ask]');
+  const box = document.querySelector<HTMLInputElement>('[data-donor-company]');
+  if (dialog && box) {
+    const untick = () => {
+      if (!box.checked) return;
+      box.checked = false;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const open = () => box.checked && !dialog.open && dialog.showModal();
+    box.addEventListener('change', open);
+    // Escape, or a click on the backdrop: the same as «not a company».
+    dialog.addEventListener('close', () => {
+      if (!dialog.dataset.going) untick();
+    });
+    dialog.addEventListener('click', (e) => {
+      if (e.target === dialog) dialog.close();
+    });
+    dialog.querySelector('[data-company-not]')?.addEventListener('click', () => dialog.close());
+    for (const form of dialog.querySelectorAll<HTMLFormElement>('[data-company-step]')) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        dialog.dataset.going = '1';
+        const post = (body: URLSearchParams) =>
+          fetch(dialog.dataset.cart!, { method: 'POST', headers: { 'x-partial': '1' }, body });
+        const fields = new URLSearchParams();
+        for (const el of form.querySelectorAll<HTMLInputElement>('input[name]')) fields.set(el.name, el.value);
+        await post(fields);
+        const gone = form.querySelector<HTMLInputElement>('[data-then-remove]')?.value;
+        if (gone) await post(new URLSearchParams({ _action: 'remove', key: gone }));
+        // Back to the cart with the company box still ticked.
+        location.assign(dialog.dataset.back!);
+      });
+    }
+    open();
+  }
+</script>

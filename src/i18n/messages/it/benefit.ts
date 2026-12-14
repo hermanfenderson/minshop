@@ -37,6 +37,17 @@ export const benefit = {
   'benefit.cart.campaign.hint': 'Scrivi la cifra o sposta il cursore',
   'benefit.cart.campaign.from': 'da {price}',
   'benefit.cart.campaign.change': 'Cambia in «{level}»: {total}',
+  // Livello per le persone nel carrello e «Sei un'azienda?» spuntato: tre strade.
+  'benefit.cart.company.title': 'Per le aziende la campagna «{campaign}» parte da {price}.',
+  'benefit.cart.company.titlePlain': 'Per le aziende la campagna parte da {price}.',
+  'benefit.cart.company.lead': 'Nel carrello hai «{level}» a {amount}, un livello pensato per le persone. Come preferisci continuare?',
+  'benefit.cart.company.not': 'Non sono un’azienda',
+  'benefit.cart.company.notHint': 'Dono come persona e resto «{level}».',
+  'benefit.cart.company.free': 'Dono come azienda, senza livello',
+  'benefit.cart.company.freeHint': 'I tuoi {amount} diventano una donazione libera dell’azienda.',
+  'benefit.cart.company.add': 'Aggiungo {amount} ed entro come azienda',
+  'benefit.cart.company.move': 'Entro come azienda',
+  'benefit.cart.company.addHint': 'Livello «{level}»: {total} in tutto.',
 
   'benefit.donor.heading': 'I tuoi dati per la ricevuta',
   'benefit.donor.intro': 'Emettiamo una ricevuta della donazione a tuo nome. Questi dati servono per la ricevuta e restano presso di noi.',
