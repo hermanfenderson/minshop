@@ -1,7 +1,6 @@
 ---
 import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
-import SupportIntro from './SupportIntro.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
 import { storefrontI18n, type I18n } from '../../features/storefront/controls/i18n';
@@ -9,7 +8,9 @@ import { storefrontI18n, type I18n } from '../../features/storefront/controls/i1
 /**
  * STORE-OWNED. Edit freely — this file belongs to your store.
  *
- * The catalog, rendered at both `/` and `/products`. It performs no queries and
+ * The catalog of perks, at `/products` (the store's `/` belongs to the website's
+ * «Support the festival» page; Admin → Settings points the home at Gratitude so
+ * every «back to the shop» link leads here). It performs no queries and
  * parses no query parameters: every product, link, and URL on `model` is
  * already built and bounded.
  *
@@ -28,12 +29,24 @@ interface Props {
 const { model } = Astro.props;
 const i18n = storefrontI18n(Astro.props.i18n);
 const { t } = i18n;
-// The three ways to give open the first page only; later pages are just more perks.
-const firstPage = model.pagination.page === 1;
-// Gratitude's URL, built from a card's: a template constructs no URLs from the
-// request, and every product lives next to the others under the same prefix.
-const gratitudeHref = model.products[0]?.href.replace(/[^/]+$/, 'gratitude') ?? null;
-// The freewill donation has its own place above (Mauro 2026-10-30): neither the
+// «Support the festival» is a page of the website now (owner, 2026-12-14): the
+// campaign and the ways to give live there, and this is only the catalogue of
+// perks, reached from it. The way back is the address this store is mounted
+// at, built from a card's: a template constructs no URLs from the request.
+const supportHref = model.products[0]?.href.replace(/products\/[^/]+$/, '') ?? null;
+const copy = {
+  en: {
+    back: 'Support the festival',
+    heading: 'Perks',
+    text: 'Choose a perk: its minimum donation covers the production cost and leaves a small contribution to the festival. If you can, give more.',
+  },
+  it: {
+    back: 'Sostieni il festival',
+    heading: 'Omaggi',
+    text: 'Scegli un omaggio: la sua donazione minima copre il costo di produzione e lascia un piccolo contributo al festival. Se puoi, dona di più.',
+  },
+}[i18n.locale === 'it' ? 'it' : 'en'];
+// The freewill donation has its own place on the «Support» page (Mauro 2026-10-30): neither the
 // product nor its category is listed with the perks.
 const isFreeDonation = (href: string) => /\/gratitude$/.test(href);
 const products = model.products.filter((card) => !isFreeDonation(card.href));
@@ -41,11 +54,12 @@ const categories = model.categories.filter((category) => !isFreeDonation(categor
 ---
 
 <div class="mb-10">
-  <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{model.eyebrow}</p>
-  <h1 class="mt-2 font-serif text-4xl font-medium tracking-tight sm:text-5xl">{model.heading}</h1>
+  <p class="text-xs font-semibold uppercase tracking-[0.14em] text-muted">
+    {supportHref ? <a href={supportHref} class="hover:text-brand">← {copy.back}</a> : copy.back}
+  </p>
+  <h1 class="mt-2 font-serif text-4xl font-medium tracking-tight sm:text-5xl">{copy.heading}</h1>
+  <p class="mt-4 max-w-2xl text-base leading-relaxed text-muted">{copy.text}</p>
 </div>
-
-{firstPage && <SupportIntro i18n={i18n} perksAnchor="perks" gratitudeHref={gratitudeHref} campaign={model.campaign} />}
 
 {/* #perks: the cart's «donation with a perk» invitation lands here. */}
 <div id="perks" class="scroll-mt-6"></div>
