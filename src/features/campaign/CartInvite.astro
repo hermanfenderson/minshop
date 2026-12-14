@@ -87,7 +87,7 @@ const above = heldAt >= 0 ? (levels[heldAt + 1] ?? null) : null;
 const steps = show ? chooserSteps(levels.map((lv) => lv.thresholdCents), units, capCents) : [];
 const intro = campaign ? pickLocalized<{ invite?: string }>(campaign.texts, locale ?? '')?.invite?.trim() : null;
 const headline = held
-  ? `${t('benefit.cart.campaign.has', { level: nameOf(held.product.id) })} ${above ? t('benefit.cart.campaign.more', { price: price(above.thresholdCents), level: above.name }) : t('benefit.cart.campaign.moreTop')}`
+  ? `${t('benefit.cart.campaign.has', { level: nameOf(held.product.id) })} ${above ? t('benefit.cart.campaign.more', { price: price(above.thresholdCents - held.unitPriceCents), level: above.name }) : t('benefit.cart.campaign.moreTop')}`
   : invite?.kind === 'missing'
     ? t(freeLine ? 'benefit.cart.campaign.missing' : 'benefit.cart.campaign.start', { amount: price(invite.missingCents), level: nameOf(invite.level.productId) })
     : invite

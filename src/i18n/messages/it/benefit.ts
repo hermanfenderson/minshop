@@ -31,7 +31,7 @@ export const benefit = {
   'benefit.cart.campaign.take': 'Aggiungi «{level}»: {total}',
   'benefit.cart.campaign.swapNote': 'Il livello prende il posto della donazione libera.',
   'benefit.cart.campaign.has': 'Hai scelto il livello «{level}» della campagna.',
-  'benefit.cart.campaign.more': 'Vuoi fare di più? Con {price} diventi «{level}».',
+  'benefit.cart.campaign.more': 'Vuoi fare di più? Con altri {price} diventi «{level}».',
   'benefit.cart.campaign.moreTop': 'Vuoi fare di più? Puoi aumentare la cifra.',
   'benefit.cart.campaign.question': 'Quanto vuoi donare?',
   'benefit.cart.campaign.hint': 'Scrivi la cifra o sposta il cursore',
