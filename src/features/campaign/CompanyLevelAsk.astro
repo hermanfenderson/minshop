@@ -41,6 +41,8 @@ const targetCents = held && target ? Math.max(target.thresholdCents, held.unitPr
 const missingCents = held ? targetCents - held.unitPriceCents : 0;
 const freeCents = held ? held.unitPriceCents + (freeLine?.unitPriceCents ?? 0) : 0;
 const campaignName = campaign ? pickLocalized<{ name?: string }>(campaign.texts, locale ?? '')?.name?.trim() : null;
+// With the excess rule a free donation this size earns the company level anyway.
+const freeIsLevel = campaign?.excess_counts === 1 && !!company[0] && freeCents >= company[0].thresholdCents;
 const ask = !!(held && target && offer?.available && offer.publicId && targetCents <= capCents && company[0]);
 const action = Astro.locals.urls.href('/api/cart');
 const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transition hover:border-brand';
@@ -68,7 +70,7 @@ const choice = 'rounded-lg border border-line px-4 py-3 text-left text-sm transi
           <strong class="block">{t('benefit.cart.company.not')}</strong>
           <span class="text-muted">{t('benefit.cart.company.notHint', { level: held!.product.name })}</span>
         </button>
-        {freeProduct?.public_id && freeCents <= capCents && (
+        {freeProduct?.public_id && freeCents <= capCents && !freeIsLevel && (
           <form data-company-step>
             <input type="hidden" name="_action" value="add" />
             <input type="hidden" name="product_id" value={freeProduct.public_id} />

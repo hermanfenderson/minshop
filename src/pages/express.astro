@@ -22,7 +22,8 @@ import { getConfig } from '../config';
 import { benefitMethods, benefitRules } from '../features/benefit/mode';
 import { readContribution } from '../features/benefit/amount';
 import { contributionError } from '../features/benefit/messages';
-import { readDonorDraft } from '../features/benefit/donorDraft';
+import { readDonorDraft, withCompanyTick } from '../features/benefit/donorDraft';
+import { levelAudiences } from '../features/campaign/db';
 import DonorFields from '../features/benefit/DonorFields.astro';
 
 // Express checkout — a single payment-method-picker step (first listed = the
@@ -163,7 +164,11 @@ const methods = benefit
   ? benefitMethods(offered, shippingFor(Astro.locals.settings).config.enabled && shipmentWeightFor(weightLines).shippingRequired)
   : offered;
 if (methods.length === 0) return Astro.redirect(backHref, 303);
-const donorDraft = benefit ? readDonorDraft(Astro.cookies) : {};
+// «Are you a company?» follows the level being paid (see withCompanyTick), so
+// this page never opens on a pair checkout would refuse.
+const audiences = benefit ? await levelAudiences(env.DB) : new Map();
+const heldAudience = weightLines.map((l) => audiences.get(l.product.id)).find(Boolean) ?? null;
+const donorDraft = benefit ? withCompanyTick(readDonorDraft(Astro.cookies), heldAudience, Astro.url.searchParams.get('company')) : {};
 const error = Astro.url.searchParams.get('error');
 
 const effectiveShipping = shippingFor(Astro.locals.settings).config;

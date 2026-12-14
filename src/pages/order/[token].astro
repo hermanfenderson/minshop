@@ -12,7 +12,7 @@ import { catalogPath } from '../../features/settings/home';
 import { getReservationStatusSnapshot } from '../../features/orders/reservations';
 import { pendingOrderState } from '../../features/orders/pendingState';
 import { listOrderReceipts } from '../../features/receipts';
-import { loadOrderVoucher } from '../../features/campaign/db';
+import { dispatchVoucher, loadOrderVoucher, wallNameOf } from '../../features/campaign/db';
 import { voucherNote, voucherView } from '../../features/campaign/voucher';
 import { mediaUrl } from '../../features/media/url';
 import { listPackages, loadPackableLines, packedQuantities, waitingLines } from '../../features/fulfillment/packages';
@@ -58,7 +58,12 @@ const shipDate = (iso: string | null) =>
 const receipts = order?.donor ? (await listOrderReceipts(env.DB, order.id)).filter((r) => r.document) : [];
 // Crowdfunding (R13): the voucher the order earned, behind the private link only
 // (its code is what the festival desk redeems).
+// The webhook issues the voucher just after it records the order: a page opened
+// in between issues it itself (idempotent), so the donor never lands on a
+// thank-you page without the voucher they earned.
+if (order && isAccessToken(token)) await dispatchVoucher(env.DB, order.id);
 const voucherData = order && isAccessToken(token) ? await loadOrderVoucher(env.DB, order.id) : null;
+const wallName = order ? wallNameOf(order.donor ?? null) : null;
 const voucher = voucherData
   ? voucherView(
       voucherData.voucher,
@@ -262,6 +267,7 @@ const pageTitle = order
                     </>
                   )}
                   {voucher.note && <p class="mt-5 whitespace-pre-line text-sm" data-voucher-note>{voucher.note}</p>}
+                  <p class="mt-5 text-sm text-muted" data-voucher-wall>{wallName ? t('benefit.voucher.wallAs', { name: wallName }) : t('benefit.voucher.wallNo')}</p>
                 </>
               )}
             </div>

@@ -60,7 +60,7 @@ import { contributionError } from '../../features/benefit/messages';
 import { findFreeDonationProduct } from '../../features/benefit/freeDonation';
 import { parseDonor, type Donor, type DonorProblem } from '../../features/benefit/donor';
 import { levelProblem, type LevelProblem } from '../../features/campaign/levels';
-import { levelAudiences } from '../../features/campaign/db';
+import { levelAudiences, levelsOnSale } from '../../features/campaign/db';
 import { writeDonorDraft } from '../../features/benefit/donorDraft';
 
 export const prerender = false;
@@ -337,6 +337,12 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect: astroRed
       return redirect(productPublicId ? `/express?${back}` : `/cart?${back}`, 303);
     }
     donor = parsed.donor;
+  }
+
+  // Crowdfunding (R13): a level is paid only while its campaign is open (a basket
+  // kept from before the closing is refused here).
+  if (benefit && !(await levelsOnSale(env.DB, lines.map((l) => l.product.id)))) {
+    return redirect(`${errorPath}?error=${encodeURIComponent(t('benefit.error.levelClosed'))}`, 303);
   }
 
   // Crowdfunding (R13): one campaign level per order, and its audience must
@@ -1143,6 +1149,9 @@ async function handleJsonCheckout(
     }
   }
 
+  if (!(await levelsOnSale(env.DB, lines.map((l) => l.product.id)))) {
+    return cjson({ error: 'This campaign level is not on sale: its campaign is not open.' }, 400);
+  }
   if (jsonDonor) {
     const problem = levelProblem(
       lines.map((l) => ({ productId: l.product.id, quantity: l.qty })),

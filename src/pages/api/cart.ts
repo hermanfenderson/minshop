@@ -14,7 +14,7 @@ import { benefitRules, isSingleUnitContribution } from '../../features/benefit/m
 import { readContribution } from '../../features/benefit/amount';
 import { contributionError } from '../../features/benefit/messages';
 import { getConfig } from '../../config';
-import { getCampaignLevels, getOpenCampaign, levelAudiences, levelOffers, levelPublicIds } from '../../features/campaign/db';
+import { getCampaignLevels, getOpenCampaign, levelAudiences, levelOffers, levelPublicIds, levelsOnSale } from '../../features/campaign/db';
 import { settledLevelLine } from '../../features/campaign/levels';
 import { findFreeDonationProduct } from '../../features/benefit/freeDonation';
 
@@ -204,6 +204,10 @@ export const POST: APIRoute = async ({ request, cookies, url, redirect, locals }
     // Crowdfunding (R13): one campaign level per order — a new level replaces
     // the one already in the basket (checkout enforces it too).
     const levels = await levelAudiences(env.DB);
+    if (!(await levelsOnSale(env.DB, [product.id]))) {
+      if (partial) return new Response(null, { status: 204 });
+      return redirect(locals.urls.href(`/products/${product.slug}?error=${encodeURIComponent(t('benefit.error.levelClosed'))}`), 303);
+    }
     if (levels.has(product.id)) {
       const levelIds = new Set(await levelPublicIds(env.DB));
       for (const existing of Object.keys(cart)) {

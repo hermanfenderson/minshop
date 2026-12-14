@@ -516,6 +516,21 @@ export async function levelAudiences(db: D1Database): Promise<Map<number, Audien
   return new Map((results ?? []).map((r) => [r.product_id, r.audience]));
 }
 
+/**
+ * Whether these products may be bought now: a campaign level is on sale only
+ * while its campaign is open (before it starts and after it closes the level
+ * would be paid for a campaign that cannot take it). Other products: always.
+ */
+export async function levelsOnSale(db: D1Database, productIds: readonly number[], now: Date = new Date()): Promise<boolean> {
+  const every = await levelAudiences(db);
+  const wanted = productIds.filter((id) => every.has(id));
+  if (wanted.length === 0) return true;
+  const open = await getOpenCampaign(db, now);
+  if (!open) return false;
+  const onSale = new Set((await getCampaignLevels(db, open)).map((l) => l.productId));
+  return wanted.every((id) => onSale.has(id));
+}
+
 /** The public ids of every level product (cart lines are keyed by them). */
 export async function levelPublicIds(db: D1Database): Promise<string[]> {
   const { results } = await db

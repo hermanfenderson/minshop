@@ -172,8 +172,24 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
           ? (org.querySelector('[data-company-name]')?.value.trim() ?? '')
           : [...person.querySelectorAll('[autocomplete="given-name"], [autocomplete="family-name"]')].map((el) => el.value.trim()).filter(Boolean).join(' ');
     };
+    // The cart reloads itself when the basket changes (a level taken, an amount,
+    // the company dialog): what was typed so far is kept for this tab only and
+    // put back into the fields that come back empty.
+    const stashKey = 'donor-fields';
+    const typed = () => [...box.querySelectorAll('input[name]:not([type=checkbox]):not([type=hidden]), select[name]')];
+    try {
+      const kept = JSON.parse(sessionStorage.getItem(stashKey) || '{}');
+      for (const el of typed()) if (!el.value && typeof kept[el.name] === 'string') el.value = kept[el.name];
+    } catch {}
+    const stash = () => {
+      try {
+        sessionStorage.setItem(stashKey, JSON.stringify(Object.fromEntries(typed().filter((el) => el.value).map((el) => [el.name, el.value]))));
+      } catch {}
+    };
     box.addEventListener('change', sync);
     box.addEventListener('input', sync);
+    box.addEventListener('input', stash);
+    box.addEventListener('change', stash);
     sync();
   }
 </script>

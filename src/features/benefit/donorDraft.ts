@@ -36,3 +36,19 @@ export function writeDonorDraft(cookies: AstroCookies, get: (name: string) => un
   }
   cookies.set(COOKIE, draft, { path: '/', httpOnly: true, sameSite: 'lax', secure, maxAge: 60 * 60 * 24 });
 }
+
+/**
+ * Whether «Are you a company?» starts ticked (owner, 2026-12-14). In order: an
+ * explicit answer in the address (`company=1` / `company=0`), then the basket —
+ * a company level ticks it, a person's level unticks it, so the page never
+ * opens on a pair checkout would refuse — and only then the saved draft.
+ */
+export function withCompanyTick(
+  draft: DonorDraft,
+  heldAudience: 'individual' | 'company' | null,
+  param: string | null,
+): DonorDraft {
+  const on = param === '1' ? true : param === '0' ? false : heldAudience ? heldAudience === 'company' : draft[DONOR_FIELDS.company] === 'on';
+  const { [DONOR_FIELDS.company]: _dropped, ...rest } = draft;
+  return on ? { ...rest, [DONOR_FIELDS.company]: 'on' } : rest;
+}

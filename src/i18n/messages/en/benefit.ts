@@ -101,6 +101,7 @@ export const benefit = {
   'benefit.error.levelSeveral': 'One campaign level per donation, please: each level is its own voucher.',
   'benefit.error.levelCompanyOnly': 'This level is for companies: tick “Donating as a company” and fill in its details.',
   'benefit.error.levelPersonOnly': 'This level is for individuals; companies have their own levels.',
+  'benefit.error.levelClosed': 'This level is not available now: the campaign is not open.',
   'benefit.error.aboveMaximum': 'The largest donation we can accept online for {name} is {price}. Please contact us for more.',
 
   // Receipts (R11/R12/R15). Generic wording only; anything with legal weight is
@@ -143,6 +144,8 @@ export const benefit = {
   'benefit.receipt.pending': 'Your receipt is being prepared and will appear here shortly.',
   'benefit.voucher.heading': 'Your voucher',
   'benefit.voucher.intro': 'Level {level}. Show this code at the festival to collect our thank-you.',
+  'benefit.voucher.wallAs': 'In the public list of donors you will appear as «{name}».',
+  'benefit.voucher.wallNo': 'You chose not to appear in the public list of donors.',
   'benefit.voucher.code': 'Voucher code',
   'benefit.voucher.gives': 'How we say thank you',
   'benefit.voucher.givesCompany': 'How we say thank you',

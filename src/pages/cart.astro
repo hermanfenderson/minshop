@@ -13,7 +13,7 @@ import { getConfig } from '../config';
 import { benefitMethods, benefitRules, isSingleUnitContribution } from '../features/benefit/mode';
 import { amountInputStep, amountInputValue } from '../features/benefit/amount';
 import { contributionError } from '../features/benefit/messages';
-import { readDonorDraft } from '../features/benefit/donorDraft';
+import { readDonorDraft, withCompanyTick } from '../features/benefit/donorDraft';
 import DonorFields from '../features/benefit/DonorFields.astro';
 import FreeDonation from '../features/benefit/FreeDonation.astro';
 import { findFreeDonationProduct, freeDonationLast } from '../features/benefit/freeDonation';
@@ -93,8 +93,10 @@ const reachesLevel =
 // is not asked on top of it.
 const levelHeld = lines.some((l) => campaignLevels.some((lv) => lv.productId === l.product.id));
 const askFreeDonation = levelHeld ? null : freeDonation;
-// The company dialog's two ways on come back here with the box still ticked.
-const donorDraft = { ...readDonorDraft(Astro.cookies), ...(Astro.url.searchParams.get('company') === '1' ? { [DONOR_FIELDS.company]: 'on' } : {}) };
+// «Are you a company?» follows the address, then the level in the basket, then
+// the saved draft (see withCompanyTick).
+const heldAudience = campaignLevels.find((lv) => lines.some((l) => l.product.id === lv.productId))?.audience ?? null;
+const donorDraft = withCompanyTick(readDonorDraft(Astro.cookies), heldAudience, Astro.url.searchParams.get('company'));
 
 // Destination pre-selector for Stripe's hosted checkout: Stripe shows a static
 // rate list set before it knows the address, so let the shopper pick the country
