@@ -61,6 +61,9 @@ export type LoadedProductDetail =
 
 export interface ProductDetailOptions {
   slug: string | undefined;
+  /** A campaign is open: a quick donation goes through the cart page (see
+   *  ProductPurchaseModel.buyNowViaCart). */
+  campaignOpen?: boolean;
   searchParams: URLSearchParams;
   settings: StoreSettings | undefined;
   imageBaseUrl: string;
@@ -288,6 +291,7 @@ export async function loadProductDetail(
       productId: requirePublicId(product.public_id, product.id, 'product'),
       cartAction: href('/api/cart'),
       expressAction: href('/express'),
+      buyNowViaCart: Boolean(benefit) && cartEnabled && options.campaignOpen === true,
       hasOptions: hasVariants || extras.length > 0 || Boolean(benefit),
       soldOut,
       showAddToCart: cartEnabled,

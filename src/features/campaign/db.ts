@@ -128,6 +128,8 @@ export async function getVoucherForOrder(db: D1Database, orderId: number): Promi
 interface VoucherOrder {
   id: number;
   created_at: string;
+  /** When the donor went to pay (0056); null = unknown, use created_at. */
+  checkout_at: string | null;
   donor: string | null;
   amount_total_cents: number;
   refunded_cents: number;
@@ -202,7 +204,7 @@ export async function issueVoucher(db: D1Database, orderId: number): Promise<Vou
   if (existing) return existing;
 
   const order = await db
-    .prepare('SELECT id, created_at, donor, amount_total_cents, refunded_cents FROM orders WHERE id = ?')
+    .prepare('SELECT id, created_at, checkout_at, donor, amount_total_cents, refunded_cents FROM orders WHERE id = ?')
     .bind(orderId)
     .first<VoucherOrder>();
   if (!order) return null;
@@ -234,7 +236,9 @@ export async function issueVoucher(db: D1Database, orderId: number): Promise<Vou
     }
   }
   if (!campaign) {
-    campaign = campaignOpenAt(campaigns, sqlInstant(order.created_at));
+    // The moment of checkout decides (owner, 2026-12-14), not the settlement: a
+    // payment started before the closing and settled after it still counts.
+    campaign = campaignOpenAt(campaigns, sqlInstant(order.checkout_at ?? order.created_at));
     if (!campaign) return null;
     levels = await getCampaignLevels(db, campaign);
   }
@@ -268,7 +272,10 @@ export async function refreshVoucher(db: D1Database, orderId: number): Promise<v
   const campaign = await db.prepare('SELECT category_id FROM campaigns WHERE id = ?').bind(voucher.campaign_id).first<{ category_id: number }>();
   const levels = campaign ? await getCampaignLevels(db, campaign) : [];
   const net = netQualifyingCents(voucher.qualifying_cents, order.amount_total_cents, order.refunded_cents);
-  const valid = levelFor(levels, voucher.audience, net) !== null;
+  // The threshold is the one the voucher was issued at (owner, 2026-12-14): an
+  // order no refund has touched keeps its voucher even if a level's minimum
+  // was raised since; after a refund, today's levels decide.
+  const valid = net >= voucher.qualifying_cents || levelFor(levels, voucher.audience, net) !== null;
   if (valid && voucher.voided_at) {
     await db.prepare('UPDATE vouchers SET voided_at = NULL WHERE id = ?').bind(voucher.id).run();
   } else if (!valid && !voucher.voided_at) {
@@ -529,6 +536,17 @@ export async function levelsOnSale(db: D1Database, productIds: readonly number[]
   if (!open) return false;
   const onSale = new Set((await getCampaignLevels(db, open)).map((l) => l.productId));
   return wanted.every((id) => onSale.has(id));
+}
+
+/** Whether this basket reaches a level of the open campaign, as a person or as a company. */
+export async function basketReachesLevel(db: D1Database, lines: readonly QualifyingLine[]): Promise<boolean> {
+  const campaign = lines.length > 0 ? await getOpenCampaign(db) : null;
+  if (!campaign) return false;
+  const levels = await getCampaignLevels(db, campaign);
+  const free = await findFreeDonationProduct(db);
+  return (['individual', 'company'] as const).some((audience) =>
+    qualify(lines, { levels, freeDonationProductId: free?.id ?? null, audience, excessCounts: campaign.excess_counts === 1 }),
+  );
 }
 
 /** The public ids of every level product (cart lines are keyed by them). */

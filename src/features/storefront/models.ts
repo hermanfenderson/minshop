@@ -225,6 +225,9 @@ export interface ProductPurchaseModel {
   productId: string;
   cartAction: string;
   expressAction: string;
+  /** Buy now posts to the cart and lands on the cart page instead of /express:
+   *  set while a campaign is open, whose invite and level chooser live there. */
+  buyNowViaCart?: boolean;
   hasOptions: boolean;
   soldOut: boolean;
   showAddToCart: boolean;

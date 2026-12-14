@@ -553,10 +553,11 @@ export async function recordPaidOrder(
     stmts.push(
       db
         .prepare(
-          `UPDATE orders SET donor = (SELECT donor FROM checkout_reservations WHERE public_id = ?)
+          `UPDATE orders SET donor = (SELECT donor FROM checkout_reservations WHERE public_id = ?),
+                             checkout_at = (SELECT created_at FROM checkout_reservations WHERE public_id = ?)
             WHERE provider_session_id = ? AND settlement_token = ?`,
         )
-        .bind(o.reservationId, o.providerSessionId, settlementToken),
+        .bind(o.reservationId, o.reservationId, o.providerSessionId, settlementToken),
     );
   }
   if (o.manualPayment != null || o.donor != null) {

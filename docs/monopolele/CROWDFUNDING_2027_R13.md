@@ -112,6 +112,13 @@ the costs directly with one of the campaign levels.*
   minimums, shipping) and leaves the campaign's part whole; only a refund
   beyond that part (full refund, chargeback) reduces it and may void the
   voucher. Supersedes the proportional rule.
+- **Decided 2026-12-14 (Mauro):** a voucher keeps the threshold it was issued
+  at (raising a level's minimum never voids earlier vouchers); the moment of
+  **checkout**, not of settlement, decides whether a donation falls inside
+  the campaign (`orders.checkout_at`, 0056); a level is on sale only while its
+  campaign is open; the public-list box is shown only to a basket that reaches
+  a level; while a campaign is open the cart drawer and «donate now» lead to
+  the cart page, where the invite and the chooser are.
 - **Public list (Mauro, 2026-12-14):** for a basket that reaches a level the
   box starts ticked (by script only) and a dialog asks to confirm it in the
   positive before payment; a company may choose the name shown (its sign),

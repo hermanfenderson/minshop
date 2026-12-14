@@ -26,6 +26,9 @@ import { storefrontI18n, type I18n } from './i18n';
  * entry (Back never asks to resubmit). Without options there is nothing to
  * share, so each button is its own minimal form.
  *
+ * With `buyNowViaCart` (a campaign is open) Buy now posts the form as it is and
+ * `data-fullpage` lands on /cart, where the campaign's invite and chooser are.
+ *
  * Benefit Mode adds the one amount field (`amount`), which both buttons share,
  * so a contribution always takes the single-form shape. The browser checks
  * min/max/step before submitting; the server checks again whatever arrives.
@@ -209,8 +212,8 @@ const buyLabel = contribution ? t('benefit.product.buyNow') : t('storefront.prod
             {model.showBuyNow && (
               <button
                 type="submit"
-                formaction={model.expressAction}
-                formmethod="GET"
+                formaction={model.buyNowViaCart ? undefined : model.expressAction}
+                formmethod={model.buyNowViaCart ? undefined : 'GET'}
                 data-fullpage
                 class="rounded-md bg-brand px-8 py-3 text-sm font-medium uppercase tracking-wider text-on-brand transition hover:bg-brand-hover"
               >

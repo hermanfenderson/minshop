@@ -15,11 +15,15 @@ interface Props {
   /** Pre-selected country when the supporter has typed none yet. */
   defaultCountry: string | null;
   privacyHref: string | null;
-  /** Start with the public-list box ticked (the page then asks to confirm it). */
+  /** The basket reaches a campaign level: only then is there a public list to
+   *  appear in, so only then is the box shown — ticked (by script), and the page
+   *  asks to confirm it. */
   listedDefault?: boolean;
+  /** Show the box without ticking it (a page that cannot ask to confirm; the admin). */
+  showListed?: boolean;
 }
 
-const { draft, defaultCountry, privacyHref, listedDefault = false } = Astro.props;
+const { draft, defaultCountry, privacyHref, listedDefault = false, showListed = listedDefault } = Astro.props;
 const { t, locale } = Astro.locals.i18n;
 const countries = countryOptions(locale);
 const country = (draft[F.country] ?? defaultCountry ?? '').toUpperCase();
@@ -107,10 +111,13 @@ const label = 'block text-xs uppercase tracking-widest text-muted';
     </label>
   </div>
 
-  <label class="flex items-center gap-2 text-sm">
-    <input type="checkbox" name={F.listed} checked={listed} class="h-4 w-4 accent-brand" data-donor-listed data-default-on={tickByScript ? '' : undefined} />
-    {t('benefit.donor.listed')}
-  </label>
+  {/* The list is the campaign's wall: shown only to who is joining it (owner, 2026-12-14). */}
+  {showListed && (
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name={F.listed} checked={listed} class="h-4 w-4 accent-brand" data-donor-listed data-default-on={tickByScript ? '' : undefined} />
+      {t('benefit.donor.listed')}
+    </label>
+  )}
   <!-- Companies only: the festival map of supporters (R13, Mauro 2026-12-12). -->
   <fieldset class="space-y-3" data-donor-map>
     <label class="flex items-center gap-2 text-sm">

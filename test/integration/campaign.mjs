@@ -33,7 +33,7 @@ try {
     'CREATE TABLE product_translations (product_id INTEGER, locale TEXT, name TEXT, PRIMARY KEY (product_id, locale))',
     'CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT, slug TEXT)',
     'CREATE TABLE product_categories (product_id INTEGER, category_id INTEGER, PRIMARY KEY (product_id, category_id))',
-    `CREATE TABLE orders (id INTEGER PRIMARY KEY, public_id TEXT, email TEXT, created_at TEXT NOT NULL, donor TEXT,
+    `CREATE TABLE orders (id INTEGER PRIMARY KEY, public_id TEXT, email TEXT, created_at TEXT NOT NULL, donor TEXT, checkout_at TEXT,
        amount_total_cents INTEGER NOT NULL, refunded_cents INTEGER NOT NULL DEFAULT 0)`,
     `CREATE TABLE order_items (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER, product_id INTEGER, name TEXT,
        price_cents INTEGER, quantity INTEGER, min_price_cents INTEGER)`,

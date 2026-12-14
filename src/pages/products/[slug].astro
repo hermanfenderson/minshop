@@ -2,6 +2,8 @@
 import { env } from 'cloudflare:workers';
 import Layout from '../../layouts/Layout.astro';
 import ProductDetail from '#theme/ProductDetail.astro';
+import { getOpenCampaign } from '../../features/campaign/db';
+import { benefitRules } from '../../features/benefit/mode';
 import { loadProductDetail } from '../../features/storefront/productDetail';
 import { getConfig } from '../../config';
 import { publicOrigin } from '../../features/http/origin';
@@ -22,6 +24,8 @@ const loaded = await loadProductDetail(env.DB, {
   origin: publicOrigin(Astro.url.origin, env.CANONICAL_ORIGIN),
   href: Astro.locals.urls.href,
   contentLocale: Astro.locals.contentLocale,
+  // Benefit Mode with a campaign open: «donate now» goes through the cart page.
+  campaignOpen: benefitRules(Astro.locals.settings, getConfig().currency) ? !!(await getOpenCampaign(env.DB)) : false,
 });
 
 // Status, metadata, JSON-LD, and cache tagging stay with the route: none of
