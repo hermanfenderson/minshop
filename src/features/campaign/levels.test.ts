@@ -88,7 +88,12 @@ describe('qualify', () => {
 describe('refunds', () => {
   it('spread in proportion over the order', () => {
     expect(netQualifyingCents(3000, 3000, 0)).toBe(3000);
-    expect(netQualifyingCents(3000, 6000, 3000)).toBe(1500);
+    // A refund is for the goods: Roadie 30 € beside a 25 € tee, the tee refunded → the level is whole.
+    expect(netQualifyingCents(3000, 5500, 2500)).toBe(3000);
+    expect(netQualifyingCents(3000, 6000, 3000)).toBe(3000);
+    // Only what is refunded beyond the goods comes out of the campaign's part.
+    expect(netQualifyingCents(3000, 5500, 4000)).toBe(1500);
+    expect(netQualifyingCents(3000, 5500, 5500)).toBe(0);
     expect(netQualifyingCents(3000, 3000, 3000)).toBe(0);
     expect(netQualifyingCents(3000, 0, 0)).toBe(0);
   });

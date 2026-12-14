@@ -185,14 +185,18 @@ export function chooserSteps(thresholdsCents: readonly number[], unitsPerMajor: 
 }
 
 /**
- * What a qualification still gives after refunds. A refund is spread over the
- * order in proportion (shipping included in the order total), so a partial
- * refund of a mixed order takes its share from the campaign's part too.
+ * What a qualification still gives after refunds (owner, 2026-12-14): these are
+ * donations, and a refund is foreseen only for physical goods, on their
+ * minimum value. So a refund is taken from the part of the order that is NOT
+ * the campaign's (the perks' minimums, shipping) and leaves the campaign's
+ * part whole; only a refund larger than that part (a full refund, a
+ * chargeback) takes the rest from the campaign.
  */
 export function netQualifyingCents(qualifyingCents: number, orderTotalCents: number, refundedCents: number): number {
   if (orderTotalCents <= 0) return 0;
-  const kept = Math.max(0, orderTotalCents - Math.max(0, refundedCents));
-  return Math.floor((qualifyingCents * kept) / orderTotalCents);
+  const outside = Math.max(0, orderTotalCents - qualifyingCents);
+  const beyond = Math.max(0, Math.max(0, refundedCents) - outside);
+  return Math.max(0, qualifyingCents - beyond);
 }
 
 /**

@@ -106,6 +106,12 @@ the costs directly with one of the campaign levels.*
   that level's product at the same amount; when a perk paid above its minimum
   already counts, the invite asks only for what is missing, as a higher free
   donation.
+- **Refunds (Mauro, 2026-12-14):** these are donations. A refund is foreseen
+  only for physical goods, on their minimum value. Counter and voucher follow:
+  a refund is taken from the part of the order outside the campaign (perks'
+  minimums, shipping) and leaves the campaign's part whole; only a refund
+  beyond that part (full refund, chargeback) reduces it and may void the
+  voucher. Supersedes the proportional rule.
 - **Public list (Mauro, 2026-12-14):** for a basket that reaches a level the
   box starts ticked (by script only) and a dialog asks to confirm it in the
   positive before payment; a company may choose the name shown (its sign),
