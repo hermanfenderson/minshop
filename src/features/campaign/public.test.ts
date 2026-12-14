@@ -39,7 +39,7 @@ const input = (over: Partial<CampaignJsonInput> = {}): CampaignJsonInput => ({
   levelNames: new Map<number, Record<string, string>>([
     [10, { '*': 'Friend', it: 'Amico' }],
     [11, { '*': 'Supporter' }],
-    [20, { '*': 'Friend company', it: 'Impresa amica' }],
+    [20, { '*': 'Neighbour company', it: 'Impresa vicina' }],
   ]),
   offers: new Map<number, { publicId: string | null; slug: string; available: boolean; gives: Record<string, string[]> }>([
     [10, { publicId: 'prod_friend00001', slug: 'friend', available: true, gives: { en: ['Donor pin'], it: ['Spilletta'] } }],
@@ -67,7 +67,7 @@ describe('campaignJson', () => {
     expect(json.levels.map((l) => [l.audience, l.thresholdCents, l.name])).toEqual([
       ['individual', 3000, { en: 'Friend', it: 'Amico' }],
       ['individual', 10000, { en: 'Supporter' }],
-      ['company', 25000, { en: 'Friend company', it: 'Impresa amica' }],
+      ['company', 25000, { en: 'Neighbour company', it: 'Impresa vicina' }],
     ]);
     expect(json.levels[0]).toMatchObject({ productId: 'prod_friend00001', slug: 'friend', available: true, gives: { it: ['Spilletta'] } });
     expect(json.levels[1].available).toBe(false); // inactive product
