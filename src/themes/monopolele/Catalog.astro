@@ -35,16 +35,35 @@ const { t } = i18n;
 // perks, reached from it. The way back is the address this store is mounted
 // at, built from a card's: a template constructs no URLs from the request.
 const supportHref = model.products[0]?.href.replace(/products\/[^/]+$/, '') ?? null;
+// Sara's text for the permanent page of the collection (Monopolele_2027_Merchandising, block 1;
+// owner, 2026-12-15). Her two expandable sections (donations and tax, shipping) and the filter by
+// edition are still to come: the tax note stays where it was until then. English: working translation.
 const copy = {
   en: {
     back: 'Support the festival',
-    heading: 'The collection',
-    text: 'Nothing here is for sale: every item is a gift that thanks you for a donation. The minimum donation covers the production cost and leaves a small contribution to the festival. If you can, give more.',
+    heading: 'Take Monopolele with you',
+    tagline: 'The spirit of the festival, all year round.',
+    text: [
+      'Every edition of Monopolele has its own colours, identity and stories.',
+      'T-shirts, accessories, custom ukuleles and the artwork of each edition: a collection that grows with the festival and tells how it has changed.',
+      'Choose the gift you like best and help support Monopolele. Each item shows a minimum donation, which helps cover production costs and supports the festival’s activities.',
+      'If you wish, you can give more.',
+    ],
+    collection: 'The collection',
+    all: 'All the ways to support us',
   },
   it: {
     back: 'Sostieni il festival',
-    heading: 'La collezione',
-    text: 'Qui non si compra: ogni oggetto è un omaggio con cui ti ringraziamo di una donazione. La donazione minima copre il costo di produzione e lascia un piccolo contributo al festival. Se puoi, dona di più.',
+    heading: 'Porta Monopolele con te',
+    tagline: 'Lo spirito del festival, tutto l’anno.',
+    text: [
+      'Ogni edizione di Monopolele ha i suoi colori, la sua identità e le sue storie.',
+      'Magliette, accessori, ukulele personalizzati e grafiche delle diverse edizioni: una collezione che cresce insieme al festival e ne racconta l’evoluzione.',
+      'Scegli il tuo omaggio preferito e contribuisci a sostenere Monopolele. Per ogni articolo è indicata una donazione minima, che contribuisce a coprire i costi di produzione e a sostenere le attività del festival.',
+      'Se lo desideri, puoi contribuire con un importo maggiore.',
+    ],
+    collection: 'La collezione',
+    all: 'Tutti i modi per sostenerci',
   },
 }[i18n.locale === 'it' ? 'it' : 'en'];
 // The freewill donation has its own place on the «Support» page (Mauro 2026-10-30): neither the
@@ -59,12 +78,13 @@ const categories = model.categories.filter((category) => !isFreeDonation(categor
     {supportHref ? <a href={supportHref} class="hover:text-brand">← {copy.back}</a> : copy.back}
   </p>
   <h1 class="mt-2 font-serif text-4xl font-medium tracking-tight sm:text-5xl">{copy.heading}</h1>
-  <p class="mt-4 max-w-2xl text-base leading-relaxed text-muted">{copy.text}</p>
+  <p class="mt-3 font-serif text-xl font-medium text-brand sm:text-2xl">{copy.tagline}</p>
+  {copy.text.map((paragraph) => <p class="mt-4 max-w-2xl text-base leading-relaxed text-muted">{paragraph}</p>)}
   <p class="mt-3 max-w-2xl text-xs leading-relaxed text-faint" data-tax-note>{taxNote(i18n.locale)}</p>
 </div>
 
 {/* #perks: the cart's «donation with a perk» invitation lands here. */}
-<div id="perks" class="scroll-mt-6"></div>
+<h2 id="perks" class="mb-6 scroll-mt-6 font-serif text-3xl font-medium tracking-tight">{copy.collection}</h2>
 
 {
   categories.length > 0 && (
@@ -99,3 +119,11 @@ const categories = model.categories.filter((category) => !isFreeDonation(categor
 </ul>
 
 <CatalogPagination model={model.pagination} i18n={i18n} />
+
+{
+  supportHref && (
+    <p class="mt-12 text-sm font-semibold">
+      <a href={supportHref} class="underline underline-offset-4 hover:text-brand">{copy.all} →</a>
+    </p>
+  )
+}
