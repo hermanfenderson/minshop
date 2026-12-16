@@ -76,7 +76,7 @@ export async function listProducts(
 ): Promise<Product[]> {
   const { results } = await db
     .prepare(
-      `SELECT * FROM products WHERE active = 1${opts.browsable ? ` AND ${NOT_A_CAMPAIGN_LEVEL}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
+      `SELECT p.* FROM products p WHERE active = 1${opts.browsable ? ` AND ${NOT_A_CAMPAIGN_LEVEL}` : ''} ORDER BY ${orderBy} LIMIT ? OFFSET ?`,
     )
     .bind(limit, offset)
     .all<Product>();

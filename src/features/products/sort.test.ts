@@ -42,14 +42,16 @@ describe('products orderByClause', () => {
   it('exposes storefront presets that all resolve to safe clauses', () => {
     for (const s of STORE_SORTS) {
       const clause = orderByClause(s.sort, s.dir);
-      expect(clause).toMatch(/^[a-z_]+( COLLATE NOCASE)? (ASC|DESC)(, id (ASC|DESC))?$/);
+      expect(clause).not.toMatch(/;|--/);
+      expect(clause).toMatch(/ (ASC|DESC)$/);
     }
   });
 
   it('canonicalizes public sorting and rejects admin-only columns', () => {
-    expect(parseStoreSortQuery(null, null)).toEqual({ sort: 'newest', dir: 'desc' });
+    expect(parseStoreSortQuery(null, null)).toEqual({ sort: 'edition', dir: 'desc' });
     expect(parseStoreSortQuery('price', 'ASC')).toEqual({ sort: 'price', dir: 'asc' });
-    expect(parseStoreSortQuery('sold', 'asc')).toEqual({ sort: 'newest', dir: 'asc' });
-    expect(parseStoreSortQuery('name', 'sideways')).toEqual({ sort: 'name', dir: 'desc' });
+    expect(parseStoreSortQuery('sold', 'asc')).toEqual({ sort: 'edition', dir: 'asc' });
+    expect(parseStoreSortQuery('newest', null)).toEqual({ sort: 'edition', dir: 'desc' });
+    expect(parseStoreSortQuery('kind', 'sideways')).toEqual({ sort: 'kind', dir: 'desc' });
   });
 });

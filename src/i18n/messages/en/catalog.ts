@@ -9,4 +9,6 @@ export const catalog = {
   'catalog.sort.newest': 'Newest',
   'catalog.sort.price': 'Price',
   'catalog.sort.name': 'Name',
+  'catalog.sort.edition': 'Edition',
+  'catalog.sort.kind': 'Item',
 } satisfies Record<`catalog.${string}`, Message>;

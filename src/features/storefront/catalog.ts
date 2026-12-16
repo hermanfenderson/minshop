@@ -41,7 +41,7 @@ const CARD_SIZES = '(min-width: 1024px) 352px, calc(50vw - 36px)';
  * 7 lands the shopper in the middle of a list they have not seen.
  *
  * They always carry an explicit `sort` and `dir`, including the defaults — so
- * the default option links to `?sort=newest&dir=desc` rather than to the bare
+ * the default option links to `?sort=edition&dir=desc` rather than to the bare
  * path. That is pre-existing behavior, preserved here deliberately; the bare
  * path renders the same list, which is a duplicate-URL question worth revisiting
  * separately rather than changing inside an extraction.
@@ -93,7 +93,7 @@ export function buildPaginationModel(
   // bare path — the same URL the canonical points at.
   const hrefFor = (target: number) =>
     queryHref(base, {
-      sort: sort === 'newest' ? undefined : sort,
+      sort: sort === 'edition' ? undefined : sort,
       dir: dir === 'desc' ? undefined : dir,
       page: target > 1 ? target : undefined,
     });

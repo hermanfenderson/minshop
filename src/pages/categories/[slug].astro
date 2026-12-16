@@ -88,7 +88,7 @@ const cards = products.map((product, i) =>
 const base = Astro.locals.urls.category(category.slug);
 const hrefFor = (p: number) =>
   queryHref(base, {
-    sort: sort === 'newest' ? undefined : sort,
+    sort: sort === 'edition' ? undefined : sort,
     dir: dir === 'desc' ? undefined : dir,
     page: p > 1 ? p : undefined,
   });

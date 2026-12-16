@@ -36,8 +36,8 @@ const model = (overrides: Partial<CatalogPageModel> = {}): CatalogPageModel => (
   categories: [{ text: 'Apparel', href: '/categories/apparel' }],
   // Mirrors the loader: only the first card is the page's likely LCP image.
   products: [product(1), product(2)].map((p, i) => buildProductCard(p, { currency: 'usd', priority: i === 0 })),
-  sort: buildSortModel('/products', 'newest', 'desc'),
-  pagination: buildPaginationModel('/products', 1, 3, 'newest', 'desc'),
+  sort: buildSortModel('/products', 'edition', 'desc'),
+  pagination: buildPaginationModel('/products', 1, 3, 'edition', 'desc'),
   ...overrides,
 });
 
@@ -51,9 +51,9 @@ describe('buildSortModel', () => {
     const [newest] = buildSortModel('/products', 'price', 'asc').options;
 
     // Pre-existing behavior: sort links are always explicit, so the default
-    // option points at ?sort=newest&dir=desc rather than the bare path. Pinned
+    // option points at ?sort=edition&dir=desc rather than the bare path. Pinned
     // here because an extraction must not quietly change which URLs exist.
-    expect(newest.href).toBe('/products?sort=newest&dir=desc');
+    expect(newest.href).toBe('/products?sort=edition&dir=desc');
   });
 
   it('flips direction on the field already sorting the list', () => {
@@ -66,12 +66,12 @@ describe('buildSortModel', () => {
 
   it('applies each inactive field its own natural direction', () => {
     const name = buildSortModel('/products', 'price', 'asc').options.find(
-      (o) => o.label === 'Name',
+      (o) => o.label === 'Item',
     );
 
     expect(name?.current).toBe(false);
     expect(name?.direction).toBeNull();
-    expect(name?.href).toContain('sort=name');
+    expect(name?.href).toContain('sort=kind');
     expect(name?.href).toContain('dir=asc');
   });
 
@@ -83,7 +83,7 @@ describe('buildSortModel', () => {
   });
 
   it('stays on the path it was given', () => {
-    for (const option of buildSortModel('/categories/apparel', 'newest', 'desc').options) {
+    for (const option of buildSortModel('/categories/apparel', 'edition', 'desc').options) {
       expect(option.href.startsWith('/categories/apparel')).toBe(true);
     }
   });
@@ -91,7 +91,7 @@ describe('buildSortModel', () => {
 
 describe('buildPaginationModel', () => {
   it('produces nothing to render for a single page', () => {
-    const single = buildPaginationModel('/products', 1, 1, 'newest', 'desc');
+    const single = buildPaginationModel('/products', 1, 1, 'edition', 'desc');
 
     expect(single.items).toEqual([]);
     expect(single.prevHref).toBeNull();
@@ -99,7 +99,7 @@ describe('buildPaginationModel', () => {
   });
 
   it('omits page=1 so the first page has one URL, not two', () => {
-    const { prevHref } = buildPaginationModel('/products', 2, 5, 'newest', 'desc');
+    const { prevHref } = buildPaginationModel('/products', 2, 5, 'edition', 'desc');
 
     expect(prevHref).toBe('/products');
   });
@@ -113,7 +113,7 @@ describe('buildPaginationModel', () => {
   });
 
   it('elides the middle of a long series', () => {
-    const { items } = buildPaginationModel('/products', 10, 20, 'newest', 'desc');
+    const { items } = buildPaginationModel('/products', 10, 20, 'edition', 'desc');
     const pages = items.map((item) => item.page);
 
     expect(pages).toEqual([1, null, 9, 10, 11, null, 20]);
@@ -155,7 +155,7 @@ describe('the store-owned catalog', () => {
   it('hides pagination entirely on a single page', async () => {
     const html = await render(
       Catalog,
-      model({ pagination: buildPaginationModel('/products', 1, 1, 'newest', 'desc') }),
+      model({ pagination: buildPaginationModel('/products', 1, 1, 'edition', 'desc') }),
     );
 
     expect(html).not.toContain('aria-label="Pagination"');

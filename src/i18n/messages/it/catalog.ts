@@ -6,4 +6,6 @@ export const catalog = {
   'catalog.sort.newest': 'Più recenti',
   'catalog.sort.price': 'Prezzo',
   'catalog.sort.name': 'Nome',
+  'catalog.sort.edition': 'Edizione',
+  'catalog.sort.kind': 'Oggetto',
 } satisfies Catalog;
