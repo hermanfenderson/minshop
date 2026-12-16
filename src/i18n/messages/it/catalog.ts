@@ -7,5 +7,9 @@ export const catalog = {
   'catalog.sort.price': 'Prezzo',
   'catalog.sort.name': 'Nome',
   'catalog.sort.edition': 'Edizione',
-  'catalog.sort.kind': 'Oggetto',
+  'catalog.sort.kind': 'Tipo',
+  'catalog.shelf.edition': 'Edizione',
+  'catalog.shelf.edition.all': 'Tutte',
+  'catalog.shelf.kind': 'Tipo',
+  'catalog.shelf.kind.all': 'Tutti',
 } satisfies Catalog;

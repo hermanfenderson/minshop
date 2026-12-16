@@ -2,6 +2,7 @@
 import type { CatalogPageModel } from '../../features/storefront/models';
 import ProductCard from './ProductCard.astro';
 import { taxNote } from './taxNote';
+import CategoryShelves from '../../features/storefront/controls/CategoryShelves.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
 import { storefrontI18n, type I18n } from '../../features/storefront/controls/i18n';
@@ -50,8 +51,6 @@ const copy = {
       'If you wish, you can give more.',
     ],
     collection: 'The collection',
-    byEdition: 'Edition',
-    byKind: 'Item',
     photoAlt: 'The Monopolele stand at the festival: hoodies, pins, earrings and bags on the table',
     all: 'All the ways to support us',
   },
@@ -66,8 +65,6 @@ const copy = {
       'Se lo desideri, puoi contribuire con un importo maggiore.',
     ],
     collection: 'La collezione',
-    byEdition: 'Edizione',
-    byKind: 'Oggetto',
     photoAlt: 'Il banco di Monopolele al festival: felpe, spillette, orecchini e borse sul tavolo',
     all: 'Tutti i modi per sostenerci',
   },
@@ -76,20 +73,8 @@ const copy = {
 // product nor its category is listed with the perks.
 const isFreeDonation = (href: string) => /\/gratitude$/.test(href);
 const products = model.products.filter((card) => !isFreeDonation(card.href));
-const categories = model.categories.filter((category) => !isFreeDonation(category.href));
-// Two ways into the collection (owner, 2026-12-16): by edition of the festival, newest first, with
-// «Logo» (the official logo, no year) last; and by kind of item. An edition is a plain category
-// whose slug is `monopolele-<year>` or `monopolele-logo`, so the admin stays the only place where
-// items are filed and no address changes.
-const editionOf = (href: string) => /\/categories\/monopolele-(\d{4}|logo)$/.exec(href)?.[1] ?? null;
-const editions = categories
-  .filter((category) => editionOf(category.href))
-  .sort((a, b) => (editionOf(b.href) === 'logo' ? '0' : editionOf(b.href)!).localeCompare(editionOf(a.href) === 'logo' ? '0' : editionOf(a.href)!));
-const kinds = categories.filter((category) => !editionOf(category.href));
-const shelves = [
-  { label: copy.byEdition, links: editions },
-  { label: copy.byKind, links: kinds },
-].filter((shelf) => shelf.links.length > 0);
+// Two ways into the collection (owner, 2026-12-16): by edition and by type of item.
+const shelves = model.shelves ?? [];
 // The festival's own stand, from the public gallery of the 2026 edition (photo: Valerie Tristan).
 const photo = 'https://media.monopolele.com/2026/Gallery/IMG_6658.jpg';
 ---
@@ -113,20 +98,7 @@ const photo = 'https://media.monopolele.com/2026/Gallery/IMG_6658.jpg';
 {/* #perks: the cart's «donation with a perk» invitation lands here. */}
 <h2 id="perks" class="mb-6 scroll-mt-6 font-serif text-3xl font-medium tracking-tight">{copy.collection}</h2>
 
-<div class="mb-12 grid gap-3">
-  {
-    shelves.map((shelf) => (
-      <nav aria-label={shelf.label} class="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-muted">
-        <span class="w-20 shrink-0 font-semibold text-faint">{shelf.label}</span>
-        {shelf.links.map((category) => (
-          <a href={category.href} class="border-b-[3px] border-transparent pb-0.5 hover:border-nav-accent">
-            {category.text}
-          </a>
-        ))}
-      </nav>
-    ))
-  }
-</div>
+<CategoryShelves shelves={shelves} i18n={i18n} />
 
 <CatalogSort model={model.sort} i18n={i18n} />
 

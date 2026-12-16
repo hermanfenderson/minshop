@@ -12,7 +12,7 @@ import {
 import ProductCard from '#theme/ProductCard.astro';
 import { buildProductCard } from '../../features/storefront/productCard';
 import { getConfig } from '../../config';
-import { orderByClause, parseStoreSortQuery } from '../../features/products/sort';
+import { EDITION_PREFIX, orderByClause, parseStoreSortQuery } from '../../features/products/sort';
 import {
   MAX_PUBLIC_PAGE,
   paginate,
@@ -21,6 +21,8 @@ import {
 import Pagination from '../../components/Pagination.astro';
 import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
 import { buildSortModel } from '../../features/storefront/catalog';
+import CategoryShelves from '../../features/storefront/controls/CategoryShelves.astro';
+import { buildShelves } from '../../features/storefront/shelves';
 import { catalogPath } from '../../features/settings/home';
 import { addCacheTags, productCacheTags } from '../../features/cache/tags';
 import { loadTranslations } from '../../features/translations/db';
@@ -53,6 +55,11 @@ const [sourceTrail, categories, total] = await Promise.all([
   countProductsInCategory(env.DB, sourceCategory.id),
 ]);
 const sourceSubcats = childrenOf(categories, sourceCategory.id);
+// The collection's shelves, on a top-level category only: its siblings, minus a campaign's levels.
+const campaignCategories = sourceCategory.parent_id === null
+  ? new Set(((await env.DB.prepare('SELECT category_id FROM campaigns').all<{ category_id: number }>()).results ?? []).map((r) => r.category_id))
+  : null;
+const sourceShelfCats = campaignCategories ? childrenOf(categories, null).filter((c) => !campaignCategories.has(c.id)) : [];
 const { page, offset, totalPages } = paginate(
   Astro.url.searchParams,
   total,
@@ -63,7 +70,7 @@ const sourceProducts = await productsInCategory(env.DB, sourceCategory.id, PAGE_
 // The visitor's language, one batched read; the slug and the products' prices
 // stay the rows' own.
 const tr = await loadTranslations(env.DB, Astro.locals.contentLocale, {
-  category: [sourceCategory.id, ...sourceTrail.map((c) => c.id), ...sourceSubcats.map((c) => c.id)],
+  category: [sourceCategory.id, ...sourceTrail.map((c) => c.id), ...sourceSubcats.map((c) => c.id), ...sourceShelfCats.map((c) => c.id)],
   product: sourceProducts.map((p) => p.id),
 });
 const category = translated(tr, 'category', sourceCategory);
@@ -94,6 +101,18 @@ const hrefFor = (p: number) =>
   });
 // The catalog is at / until the home page is pointed elsewhere.
 const shopHref = Astro.locals.urls.href(catalogPath(Astro.locals.settings?.homePage));
+// Inside a shelf its own ordering says nothing (owner, 2026-12-16): an edition's page offers the
+// type, a type's page the edition. The default order of an edition's page already is by type.
+const ownShelf = sourceCategory.parent_id !== null ? null : sourceCategory.slug.startsWith(EDITION_PREFIX) ? 'edition' : 'kind';
+const sortModel =
+  ownShelf === 'edition' && sort === 'edition'
+    ? buildSortModel(base, 'kind', 'asc', i18n, 'edition')
+    : buildSortModel(base, sort, dir, i18n, ownShelf);
+const shelves = buildShelves(
+  translatedAll(tr, 'category', sourceShelfCats).map((c) => ({ text: c.name, href: Astro.locals.urls.category(c.slug) })),
+  shopHref,
+  base,
+);
 
 // Canonical and hreflang follow whether the category NAME is translated (the
 // products listed fall back one by one); the JSON-LD trail matches the page's.
@@ -152,7 +171,9 @@ const jsonLd = structuredData({
     )
   }
 
-  <CatalogSort model={buildSortModel(base, sort, dir, i18n)} i18n={i18n} />
+  <CategoryShelves shelves={shelves} i18n={i18n} />
+
+  <CatalogSort model={sortModel} i18n={i18n} />
 
   {products.length === 0 && <p class="text-muted">{t('storefront.category.empty')}</p>}
 

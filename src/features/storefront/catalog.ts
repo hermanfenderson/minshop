@@ -8,6 +8,7 @@ import { campaignVoucherFacts, getOpenCampaign } from '../campaign/db';
 import { campaignTotals } from '../campaign/stats';
 import { daysLeft } from '../campaign/window';
 import { listCategories, childrenOf } from '../categories/db';
+import { buildShelves } from './shelves';
 import { orderByClause, parseStoreSortQuery, storeSorts } from '../products/sort';
 import { MAX_PUBLIC_PAGE, paginate, queryHref } from '../../pagination';
 import { addCacheTags, productCacheTags } from '../cache/tags';
@@ -51,9 +52,11 @@ export function buildSortModel(
   sort: string,
   dir: 'asc' | 'desc',
   i18n: I18n = enI18n,
+  /** A field that says nothing on this page: every item of an edition shares its edition. */
+  omit: string | null = null,
 ): StorefrontSortModel {
   return {
-    options: storeSorts(i18n).map((option) => {
+    options: storeSorts(i18n).filter((option) => option.sort !== omit).map((option) => {
       const current = sort === option.sort;
       // Re-clicking the active field flips it; an inactive field applies its own
       // natural direction (price ascending, newest descending).
@@ -175,14 +178,16 @@ export async function loadCatalogPage(
     productCacheTags(products.map((product) => product.public_id)),
   );
 
+  const categoryLinks = translatedAll(tr, 'category', topCategories).map((category) => ({
+    text: category.name,
+    href: (options.href ?? rootHref)(`/categories/${category.slug}`),
+  }));
   return {
     campaign: page === 1 ? await catalogCampaign(db, options) : null,
     eyebrow: options.eyebrow,
     heading: options.heading,
-    categories: translatedAll(tr, 'category', topCategories).map((category) => ({
-      text: category.name,
-      href: (options.href ?? rootHref)(`/categories/${category.slug}`),
-    })),
+    categories: categoryLinks,
+    shelves: buildShelves(categoryLinks, options.base),
     products: products.map((product, index) =>
       buildProductCard(product, {
         href: options.href,

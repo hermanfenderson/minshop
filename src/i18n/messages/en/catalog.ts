@@ -10,5 +10,9 @@ export const catalog = {
   'catalog.sort.price': 'Price',
   'catalog.sort.name': 'Name',
   'catalog.sort.edition': 'Edition',
-  'catalog.sort.kind': 'Item',
+  'catalog.sort.kind': 'Type',
+  'catalog.shelf.edition': 'Edition',
+  'catalog.shelf.edition.all': 'All',
+  'catalog.shelf.kind': 'Type',
+  'catalog.shelf.kind.all': 'All',
 } satisfies Record<`catalog.${string}`, Message>;

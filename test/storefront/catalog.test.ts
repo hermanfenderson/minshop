@@ -66,7 +66,7 @@ describe('buildSortModel', () => {
 
   it('applies each inactive field its own natural direction', () => {
     const name = buildSortModel('/products', 'price', 'asc').options.find(
-      (o) => o.label === 'Item',
+      (o) => o.label === 'Type',
     );
 
     expect(name?.current).toBe(false);

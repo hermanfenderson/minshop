@@ -140,6 +140,8 @@ export interface CatalogPageModel {
   eyebrow: string;
   heading: string;
   categories: StorefrontLink[];
+  /** The collection's shelves (editions, types); empty for a store without editions. */
+  shelves?: import('./shelves').Shelf[];
   products: ProductCardModel[];
   sort: StorefrontSortModel;
   pagination: StorefrontPaginationModel;

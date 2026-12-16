@@ -1,0 +1,41 @@
+---
+import type { Shelf } from '../shelves';
+import { storefrontI18n, type I18n } from './i18n';
+
+/**
+ * The collection's shelves: one row of links per shelf, «all» first. The hrefs arrive built;
+ * restyle freely, keep aria-current — it is what tells assistive technology where the visitor is.
+ */
+interface Props {
+  shelves: Shelf[];
+  class?: string;
+  i18n?: I18n;
+}
+const { shelves, class: className = 'mb-12 grid gap-3', i18n } = Astro.props;
+const { t } = storefrontI18n(i18n);
+const link = 'border-b-[3px] pb-0.5 hover:border-nav-accent';
+const state = (current: boolean) => (current ? 'border-nav-accent text-brand' : 'border-transparent');
+---
+
+{
+  shelves.length > 0 && (
+    <div class={className}>
+      {shelves.map((shelf) => (
+        <nav
+          aria-label={t(`catalog.shelf.${shelf.key}`)}
+          class="flex flex-wrap items-baseline gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-muted"
+        >
+          <span class="w-20 shrink-0 font-semibold text-faint">{t(`catalog.shelf.${shelf.key}`)}</span>
+          <a href={shelf.all.href} aria-current={shelf.all.current ? 'true' : undefined} class={`${link} ${state(shelf.all.current)}`}>
+            {t(`catalog.shelf.${shelf.key}.all`)}
+          </a>
+          {shelf.links.map((item) => (
+            <a href={item.href} aria-current={item.current ? 'page' : undefined} class={`${link} ${state(item.current)}`}>
+              {item.text}
+            </a>
+          ))}
+        </nav>
+      ))}
+    </div>
+  )
+}
